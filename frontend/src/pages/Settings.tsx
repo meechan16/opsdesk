@@ -82,7 +82,7 @@ export default function SettingsPage() {
             <div className="flex items-center justify-between"><span className="text-muted">AI provider</span><Badge tone={q.data!.ai.configured ? 'success' : 'neutral'}>{q.data!.ai.provider}</Badge></div>
             <div className="flex items-center justify-between"><span className="text-muted">Model</span><span className="mono">{q.data!.ai.model}</span></div>
             <div className="flex items-center justify-between"><span className="flex items-center gap-1 text-muted"><Mail className="size-3.5" /> Supplier messaging</span><Badge tone="warning">{q.data!.gateway.supplier_messaging}</Badge></div>
-            <label className="flex items-center justify-between"><span className="text-muted">Auto-assign on ticket creation</span><input type="checkbox" className="accent-[#4F8CFF]" disabled={!lead} checked={s.automation.auto_assign_on_create} onChange={(e) => setS({ ...s, automation: { ...s.automation, auto_assign_on_create: e.target.checked } })} /></label>
+            <label className="flex items-center justify-between"><span className="text-muted">Auto-assign on ticket creation</span><input type="checkbox" className="accent-[#2D7FE0]" disabled={!lead} checked={s.automation.auto_assign_on_create} onChange={(e) => setS({ ...s, automation: { ...s.automation, auto_assign_on_create: e.target.checked } })} /></label>
             <label className="flex items-center justify-between gap-3"><span className="text-muted">AI confidence threshold (below → manual review)</span><Input className="w-24" type="number" step="0.05" min={0} max={1} disabled={!lead} value={s.automation.ai_confidence_threshold} onChange={(e) => setS({ ...s, automation: { ...s.automation, ai_confidence_threshold: num(e.target.value) } })} /></label>
           </CardBody>
         </Card>
@@ -104,7 +104,7 @@ export default function SettingsPage() {
         <Card>
           <CardHeader title="Regional calendar" icon={<CalendarDays />} subtitle="A public holiday in the agency's region before check-in raises travel urgency" action={<SaveBtn k="regional_calendar" />} />
           <CardBody className="space-y-2.5 text-[12.5px]">
-            <label className="flex items-center justify-between"><span className="text-muted">Use regional holidays in SLA urgency</span><input type="checkbox" className="accent-[#4F8CFF]" disabled={!lead} checked={s.regional_calendar.enabled} onChange={(e) => setS({ ...s, regional_calendar: { ...s.regional_calendar, enabled: e.target.checked } })} /></label>
+            <label className="flex items-center justify-between"><span className="text-muted">Use regional holidays in SLA urgency</span><input type="checkbox" className="accent-[#2D7FE0]" disabled={!lead} checked={s.regional_calendar.enabled} onChange={(e) => setS({ ...s, regional_calendar: { ...s.regional_calendar, enabled: e.target.checked } })} /></label>
             {REGIONS.map((r) => (
               <label key={r} className="flex items-center justify-between gap-3"><span className="w-28 text-muted">{r}</span>
                 <Input aria-label={`${r} holidays`} placeholder="YYYY-MM-DD, YYYY-MM-DD" disabled={!lead} value={(s.regional_calendar.holidays[r] ?? []).join(', ')}

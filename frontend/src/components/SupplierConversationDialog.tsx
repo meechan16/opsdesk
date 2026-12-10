@@ -122,7 +122,7 @@ export function NewConversationDialog({ open, onOpenChange, ticket, defaultType 
             <div className="grid gap-1.5 sm:grid-cols-2">
               {supplier.contacts.map((c) => (
                 <label key={c.id} className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-border bg-bg/40 px-3 py-2 text-[12.5px] hover:border-border-strong has-[:checked]:border-accent/50 has-[:checked]:bg-accent/5">
-                  <input type="checkbox" className="accent-[#4F8CFF]" checked={!!selected[c.id]} onChange={() => toggle(c.id, { email: c.email, name: c.name, recipient_type: 'SUPPLIER_CONTACT', recipient_reference: c.id })} />
+                  <input type="checkbox" className="accent-[#2D7FE0]" checked={!!selected[c.id]} onChange={() => toggle(c.id, { email: c.email, name: c.name, recipient_type: 'SUPPLIER_CONTACT', recipient_reference: c.id })} />
                   <span className="min-w-0"><span className="block truncate font-medium">{c.name}</span><span className="block truncate text-[11px] text-subtle">{c.role} · {c.email}</span></span>
                 </label>
               ))}
@@ -160,7 +160,7 @@ export function NewConversationDialog({ open, onOpenChange, ticket, defaultType 
         </div>
         {needsApproval && (
           <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-warning/30 bg-warning/5 px-3 py-2.5 text-[12.5px]">
-            <input type="checkbox" className="mt-0.5 accent-[#F5B942]" checked={approved} onChange={(e) => setApproved(e.target.checked)} />
+            <input type="checkbox" className="mt-0.5 accent-[#F29A1F]" checked={approved} onChange={(e) => setApproved(e.target.checked)} />
             <span><span className="flex items-center gap-1 font-medium"><ShieldCheck className="size-3.5 text-warning" /> I have reviewed this external message and approve sending it.</span>
               <span className="text-muted">Delivery goes through the mock supplier gateway and is marked as simulated; no real email is sent.</span></span>
           </label>

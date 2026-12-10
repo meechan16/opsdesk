@@ -16,11 +16,11 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
   return (
     <D.Root open={open} onOpenChange={onOpenChange}>
       <D.Portal>
-        <D.Overlay className="fixed inset-0 z-40 bg-[#05080f]/70 backdrop-blur-[2px] data-[state=open]:animate-fade-in" />
-        <D.Content className={cn('card fixed left-1/2 top-[8vh] z-50 flex max-h-[84vh] w-[min(560px,94vw)] -translate-x-1/2 flex-col border-border-strong bg-surface data-[state=open]:animate-fade-in', className)}>
+        <D.Overlay className="fixed inset-0 z-40 bg-[#1A2233]/40 backdrop-blur-[3px] data-[state=open]:animate-fade-in" />
+        <D.Content className={cn('card fixed left-1/2 top-[8vh] z-50 flex max-h-[84vh] w-[min(560px,94vw)] -translate-x-1/2 flex-col border-border bg-surface shadow-[0_24px_60px_-20px_rgba(16,24,40,0.35)] data-[state=open]:animate-fade-in', className)}>
           <div className="flex items-start justify-between gap-4 border-b border-border px-5 py-4">
             <div>
-              <D.Title className="text-[15px] font-semibold">{title}</D.Title>
+              <D.Title className="text-[16px] font-bold text-heading">{title}</D.Title>
               {description ? <D.Description className="mt-1 text-[12.5px] text-muted">{description}</D.Description> : <D.Description className="sr-only">dialog</D.Description>}
             </div>
             <D.Close asChild>

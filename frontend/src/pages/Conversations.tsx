@@ -36,7 +36,7 @@ export default function ConversationsPage() {
             {list.isError && <ErrorState error={list.error} onRetry={() => list.refetch()} />}
             {list.data?.results.length === 0 && <EmptyState icon={<MessagesSquare />} title="No conversations" description="Start one from a ticket or with “New conversation”." />}
             {list.data?.results.map((c) => (
-              <button key={c.id} onClick={() => nav(`/conversations/${c.id}`)} className={cn('block w-full px-4 py-3 text-left transition-colors hover:bg-surface-2/60', id === c.id && 'bg-accent/8 shadow-[inset_2px_0_0_#4F8CFF]')}>
+              <button key={c.id} onClick={() => nav(`/conversations/${c.id}`)} className={cn('block w-full px-4 py-3 text-left transition-colors hover:bg-surface-2/60', id === c.id && 'bg-accent/8 shadow-[inset_2px_0_0_#2D7FE0]')}>
                 <div className="flex items-center gap-2">
                   <Badge tone={c.conversation_type === 'SUPPLIER' ? 'cyan' : c.conversation_type === 'AGENCY' ? 'accent' : 'neutral'}>{humanize(c.conversation_type)}</Badge>
                   {c.ticket_number && <span className="mono text-[11px] text-accent">{c.ticket_number}</span>}

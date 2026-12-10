@@ -51,8 +51,8 @@ export default function TicketDetailPage() {
         {staff && <ActionBar t={t} />}
       </div>
       {t.open_escalation && (
-        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-[#9b7cff]/30 bg-[#9b7cff]/8 px-4 py-2.5 text-[12.5px]">
-          <ShieldAlert className="size-4 text-[#b9a4ff]" />
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-violet/30 bg-violet/8 px-4 py-2.5 text-[12.5px]">
+          <ShieldAlert className="size-4 text-violet" />
           <span>Escalated to <b>{t.open_escalation.assigned_manager?.name}</b> · {t.open_escalation.reason_label}{t.open_escalation.details ? ` — ${t.open_escalation.details}` : ''}</span>
           <span className="text-muted">Previous owner: {t.open_escalation.previous_owner?.name ?? '—'} · {fmtRelative(t.open_escalation.created_at)}</span>
           <Badge tone="violet" className="ml-auto">{humanize(t.open_escalation.status)}</Badge>
@@ -151,7 +151,7 @@ function AssignDialog({ t, open, onOpenChange }: { t: TicketDetail; open: boolea
             const isCurrent = c.agent_id === t.assigned_agent?.id
             return (
               <label key={c.agent_id} className={cn('flex cursor-pointer items-start gap-3 rounded-lg border px-3 py-2.5 text-[12.5px]', !c.eligible ? 'cursor-not-allowed border-border/60 opacity-55' : agent === c.agent_id ? 'border-accent/60 bg-accent/5' : 'border-border hover:border-border-strong')}>
-                <input type="radio" name="agent" disabled={!c.eligible || isCurrent} checked={agent === c.agent_id} onChange={() => setAgent(c.agent_id)} className="mt-1 accent-[#4F8CFF]" />
+                <input type="radio" name="agent" disabled={!c.eligible || isCurrent} checked={agent === c.agent_id} onChange={() => setAgent(c.agent_id)} className="mt-1 accent-[#2D7FE0]" />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <Avatar name={c.name} size="sm" />
@@ -288,7 +288,7 @@ function InfoColumn({ t }: { t: TicketDetail }) {
           <CardHeader title="SLA" icon={<Timer />} action={<SLABadge value={t.sla.sla_status} />} />
           <CardBody className="space-y-2.5 text-[12.5px]">
             <div className="flex items-center justify-between"><span className="text-subtle">Risk score</span><span className="font-semibold tabular-nums">{t.sla.risk_score}/100</span></div>
-            <div className="h-1.5 overflow-hidden rounded-full bg-surface-3/60"><div className="h-full rounded-full" style={{ width: `${t.sla.risk_score}%`, background: t.sla.risk_score > 80 ? '#F16B75' : t.sla.risk_score > 50 ? '#F5B942' : '#35C48D' }} /></div>
+            <div className="h-1.5 overflow-hidden rounded-full bg-surface-3/60"><div className="h-full rounded-full" style={{ width: `${t.sla.risk_score}%`, background: t.sla.risk_score > 80 ? '#E04452' : t.sla.risk_score > 50 ? '#F29A1F' : '#1E9E63' }} /></div>
             <div className="flex justify-between"><span className="text-subtle">First response by</span><span>{fmtDateTime(t.sla.response_deadline)} {t.sla.response_met === true ? '✓' : t.sla.response_met === false ? <span className="text-danger">missed</span> : ''}</span></div>
             <div className="flex justify-between"><span className="text-subtle">Resolution by</span><span>{fmtDateTime(t.sla.resolution_deadline)}</span></div>
             <div className="flex justify-between"><span className="text-subtle">Travel urgency</span><UrgencyBadge value={t.sla.travel_urgency} /></div>
@@ -333,7 +333,7 @@ const EVENT_ICON: Record<string, React.ReactNode> = {
   csat_submitted: <Star />, macro_used: <Wand2 />,
 }
 const EVENT_TONE: Record<string, string> = {
-  ai_classifier: 'text-cyan border-cyan/30 bg-cyan/10', ai_context: 'text-cyan border-cyan/30 bg-cyan/10', escalation_triggered: 'text-[#b9a4ff] border-[#9b7cff]/30 bg-[#9b7cff]/10',
+  ai_classifier: 'text-cyan border-cyan/30 bg-cyan/10', ai_context: 'text-cyan border-cyan/30 bg-cyan/10', escalation_triggered: 'text-violet border-violet/30 bg-violet/10',
   ticket_resolved: 'text-success border-success/30 bg-success/10', escalation_resolved: 'text-success border-success/30 bg-success/10', internal_note: 'text-warning border-warning/30 bg-warning/10',
   priority_changed: 'text-warning border-warning/30 bg-warning/10', routing_no_candidate: 'text-danger border-danger/30 bg-danger/10',
   ticket_unassigned: 'text-warning border-warning/30 bg-warning/10', csat_submitted: 'text-success border-success/30 bg-success/10',
@@ -388,7 +388,7 @@ function TimelineCard({ t }: { t: TicketDetail }) {
         <Textarea aria-label="Add a note" value={text} onChange={(e) => setText(e.target.value)} rows={text.length > 120 ? 6 : 2} className={cn('min-h-[60px]', mode === 'INTERNAL_NOTE' && 'border-warning/30')}
           placeholder={mode === 'INTERNAL_NOTE' ? 'Internal note: never visible to agencies or suppliers' : 'Message visible to the agency'} />
         <div className="mt-2 flex items-center justify-end gap-3">
-          {nextStatus && <label className="flex items-center gap-1.5 text-[11.5px] text-muted"><input type="checkbox" className="accent-[#4F8CFF]" checked onChange={() => setNextStatus('')} /> Also move ticket to <b className="text-fg">{humanize(nextStatus)}</b></label>}
+          {nextStatus && <label className="flex items-center gap-1.5 text-[11.5px] text-muted"><input type="checkbox" className="accent-[#2D7FE0]" checked onChange={() => setNextStatus('')} /> Also move ticket to <b className="text-fg">{humanize(nextStatus)}</b></label>}
           <Button size="sm" variant={mode === 'INTERNAL_NOTE' ? 'warning' : 'primary'} disabled={!text.trim()} loading={mut.isPending} onClick={() => mut.mutate(undefined)}><Send /> {mode === 'INTERNAL_NOTE' ? 'Add note' : 'Send reply'}</Button>
         </div>
       </div>

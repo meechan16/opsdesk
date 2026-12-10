@@ -7,11 +7,11 @@ export function Card({ className, ...p }: HTMLAttributes<HTMLDivElement>) {
 
 export function CardHeader({ title, subtitle, action, icon, className }: { title: ReactNode; subtitle?: ReactNode; action?: ReactNode; icon?: ReactNode; className?: string }) {
   return (
-    <div className={cn('flex items-start justify-between gap-3 border-b border-border/70 px-4 py-3', className)}>
+    <div className={cn('flex items-start justify-between gap-3 border-b border-border/70 px-5 py-3.5', className)}>
       <div className="flex min-w-0 items-center gap-2">
         {icon && <span className="text-muted [&_svg]:size-4">{icon}</span>}
         <div className="min-w-0">
-          <h3 className="truncate text-[13px] font-semibold text-fg">{title}</h3>
+          <h3 className="truncate text-[13.5px] font-bold text-heading">{title}</h3>
           {subtitle && <p className="mt-0.5 text-[12px] text-muted">{subtitle}</p>}
         </div>
       </div>
@@ -21,5 +21,5 @@ export function CardHeader({ title, subtitle, action, icon, className }: { title
 }
 
 export function CardBody({ className, ...p }: HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('p-4', className)} {...p} />
+  return <div className={cn('p-5', className)} {...p} />
 }

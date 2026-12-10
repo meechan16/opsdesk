@@ -97,7 +97,7 @@ export default function TicketsPage() {
               <Input aria-label="Search tickets" placeholder={smart ? 'Describe it in any language: "refund nahi mila"…' : 'ID, title, TBOH, agency…'} value={search} onChange={(e) => setSearch(e.target.value)} className="pl-8" />
             </div>
             <div role="group" aria-label="Search mode" className="flex shrink-0 rounded-lg border border-border p-0.5 text-[11.5px]">
-              <button type="button" aria-pressed={smart} title="Natural-language, multilingual search" onClick={() => update({ mode: '' })} className={smart ? 'rounded-md bg-accent/15 px-2 py-1 font-medium text-[#8fb4ff]' : 'rounded-md px-2 py-1 text-muted hover:text-fg'}>Smart</button>
+              <button type="button" aria-pressed={smart} title="Natural-language, multilingual search" onClick={() => update({ mode: '' })} className={smart ? 'rounded-md bg-accent/15 px-2 py-1 font-medium text-accent' : 'rounded-md px-2 py-1 text-muted hover:text-fg'}>Smart</button>
               <button type="button" aria-pressed={!smart} title="Exact keyword match on ID, title, TBOH, agency, description" onClick={() => update({ mode: 'exact' })} className={!smart ? 'rounded-md bg-surface-3 px-2 py-1 font-medium text-fg' : 'rounded-md px-2 py-1 text-muted hover:text-fg'}>Exact</button>
             </div>
           </div>
