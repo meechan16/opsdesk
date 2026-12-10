@@ -1,0 +1,8 @@
+frontend/node_modules
+frontend/e2e
+backend/tests
+backend/staticfiles
+**/__pycache__
+.env
+docker-compose.yml
+.env.local

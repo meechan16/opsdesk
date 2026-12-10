@@ -1,0 +1,9 @@
+celery==5.7.0
+dj-database-url==3.1.2
+Django==5.2.20
+django-cors-headers==4.9.0
+djangorestframework==3.18.3
+psycopg==3.3.10
+psycopg-binary==3.3.10
+requests==2.34.2
+whitenoise==6.12.0
