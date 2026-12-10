@@ -142,7 +142,10 @@ class Command(BaseCommand):
                                              f"{ActivityLog.objects.count()} activity events."))
 
     def reset(self):
-        for m in (ActivityLog, Message, ConversationRecipient, Conversation, Escalation, AssignmentHistory, IssueTheme, TicketNote, TicketRelationship):
+        from ops.models import CSATResponse, Macro, WebhookEndpoint
+
+        for m in (ActivityLog, Message, ConversationRecipient, Conversation, Escalation, AssignmentHistory, IssueTheme, TicketNote, TicketRelationship,
+                  CSATResponse, Macro, WebhookEndpoint):
             m.objects.all().delete()
         Ticket.objects.all().delete()
         User.objects.all().delete()
@@ -191,6 +194,7 @@ class Command(BaseCommand):
             sla.recalculate(t)
         self.conversations()
         self.escalations()
+        self.extras()
 
     # ------------------------------------------------------------------
     def new_tboh(self):
@@ -432,3 +436,101 @@ class Command(BaseCommand):
             else:
                 record(action="escalation_resolved", entity_type="ticket", entity_id=t.id, ticket=t, actor=mgr, summary="Escalation resolved: supplier escalated at account level.",
                        metadata={"escalation_id": str(e.id)}, is_internal=False, timestamp=t.resolved_at or self.now)
+
+    # ------------------------------------------------------------------
+    def extras(self):
+        """Data for the brief's remaining asks: regional calendar, a pre-transferred ticket with an
+        active supplier conversation, conversation-mined themes, macros, CSAT, archived history."""
+        from agents.themes import record_themes
+        from ops.archival import archive_closed
+        from ops.models import CSATResponse, Macro
+        from tickets.services import reassign
+
+        r, now = self.rng, self.now
+        # 1) Regional calendar flag (relative dates so the demo always has an upcoming holiday)
+        SystemSetting.objects.update_or_create(key="regional_calendar", defaults={"value": {"enabled": True, "holidays": {
+            "Middle East": [(now + timedelta(days=1)).date().isoformat()],
+            "Europe": [(now + timedelta(days=3)).date().isoformat()],
+        }}})
+
+        # 2) A ticket already transferred while its supplier conversation is live
+        conv = (Conversation.objects.filter(conversation_type="SUPPLIER", ticket__status__in=["OPEN", "PENDING"], ticket__assigned_agent__role=Role.AGENT)
+                .exclude(ticket=self.scenario_c).select_related("ticket", "ticket__assigned_agent").order_by("created_at").first())
+        if conv:
+            t, prev = conv.ticket, conv.ticket.assigned_agent
+            target = (User.objects.filter(role=Role.AGENT, availability__in=["AVAILABLE", "BUSY"]).exclude(pk=prev.pk)
+                      .order_by("-region").filter(region=prev.region).first()
+                      or User.objects.filter(role=Role.AGENT, availability__in=["AVAILABLE", "BUSY"]).exclude(pk=prev.pk).first())
+            if target:
+                reassign(t, target, prev, reason=f"Shift handover from {prev.name} to {target.name}")
+                Message.objects.create(conversation=conv, sender=target, sender_label=target.name, visibility="INTERNAL_NOTE", direction="OUTBOUND",
+                                       delivery_status="INTERNAL", created_at=timezone.now(),
+                                       content=f"Took over from {prev.name}. Recipient list unchanged after the transfer; supplier contacts still copied.")
+                self.transferred_ticket = t
+
+        # 3) Supplier replies that surface new themes from conversations (not from the ticket text)
+        replies = [
+            "Checked with the property: our extranet still showed the room as available because the allotment was not updated. This is an inventory sync issue on our side; fix in progress.",
+            "The guest has a special request for early check-in and an extra bed. We can confirm only on arrival.",
+            "Inventory for these dates was on stop-sell but the channel kept showing it as available. Apologies; we are reconciling.",
+        ]
+        convs = list(Conversation.objects.filter(conversation_type="SUPPLIER").select_related("ticket").order_by("-created_at")[:6])
+        for i, c in enumerate(convs):
+            text = replies[i % len(replies)]
+            at = min(now - timedelta(minutes=15 + i * 7), (c.last_message_at or c.created_at) + timedelta(hours=1)) if c.last_message_at else now - timedelta(hours=i + 1)
+            contact = c.recipients.first()
+            Message.objects.create(conversation=c, sender=None, sender_label=contact.name if contact else "Supplier", visibility="EXTERNAL_MESSAGE",
+                                   direction="INBOUND", delivery_status="RECEIVED", created_at=max(at, c.created_at + timedelta(minutes=10)), content=text)
+            c.status, c.last_message_at = "RESPONDED", max(at, c.created_at + timedelta(minutes=10))
+            c.save(update_fields=["status", "last_message_at"])
+            if c.ticket:
+                record_themes(c.ticket, text, "CONVERSATION")
+
+        # 4) Macros / canned replies (intent-aware)
+        lead = self.lead
+        for title, body, intents, vis, st in [
+            ("Refund: chased with supplier", "Hello {{agency}} team,\n\nWe have chased {{supplier}} for the refund on {{tboh}} ({{ticket}}) and asked for the credit date in writing. We will update you within 24 hours.\n\nRegards,\n{{agent}}, TBO Operations",
+             ["REFUND_DELAY"], "EXTERNAL_MESSAGE", "PENDING"),
+            ("Refund: credited to wallet", "Hello {{agency}} team,\n\nThe refund for {{tboh}} has been credited to your TBO wallet. Please allow up to 2 hours for it to reflect.\n\nRegards,\n{{agent}}",
+             ["REFUND_DELAY"], "EXTERNAL_MESSAGE", "RESOLVED"),
+            ("Check-in: reconfirming with hotel", "Hello {{agency}} team,\n\nWe are reconfirming the reservation for {{tboh}} directly with the property ahead of check-in on {{checkin}}. You will have a confirmation number shortly.\n\n{{agent}}",
+             ["CHECKIN_ISSUE", "BOOKING_CONFIRMATION"], "EXTERNAL_MESSAGE", ""),
+            ("Cancellation: processed within LCD", "Hello {{agency}} team,\n\nThe cancellation for {{tboh}} has been processed within the free-cancellation window. No charges apply.\n\n{{agent}}",
+             ["CANCELLATION_REQUEST"], "EXTERNAL_MESSAGE", "RESOLVED"),
+            ("Amendment: sent to supplier", "Hello {{agency}} team,\n\nYour amendment request for {{tboh}} has been sent to {{supplier}}. We will share the revised voucher once confirmed.\n\n{{agent}}",
+             ["BOOKING_MODIFICATION"], "EXTERNAL_MESSAGE", "PENDING"),
+            ("Overbooking: relocation plan", "Internal: confirm relocation at supplier cost, same or higher category, transfer included. Get written confirmation from {{supplier}} before informing {{agency}}.",
+             ["OVERBOOKING"], "INTERNAL_NOTE", ""),
+            ("Ask for more details", "Hello {{agency}} team,\n\nTo help with {{ticket}}, could you share the guest name, booking dates and any supplier reference you have?\n\nThanks,\n{{agent}}",
+             [], "EXTERNAL_MESSAGE", "PENDING"),
+        ]:
+            Macro.objects.create(title=title, body=body, intents=intents, visibility=vis, set_status=st, created_by=lead, usage_count=r.randint(3, 40))
+
+        # 5) CSAT on resolved tickets
+        comments = {5: ["Quick and clear, thank you.", "Great follow-up with the hotel."], 4: ["Resolved, but took a couple of reminders."],
+                    3: ["OK in the end, slow first response."], 2: ["Had to chase three times for the refund."], 1: ["Guest was denied check-in; very poor."]}
+        for t in Ticket.objects.filter(status__in=["RESOLVED", "CLOSED"], resolved_at__isnull=False).order_by("created_at"):
+            if r.random() < 0.6:
+                rating = r.choices([5, 4, 3, 2, 1], [45, 30, 12, 8, 5])[0]
+                comment = r.choice(comments[rating]) if r.random() < 0.5 else ""
+                CSATResponse.objects.create(ticket=t, rating=rating, comment=comment, submitted_by=User.objects.filter(agency=t.agency).first(),
+                                            agent=t.assigned_agent, created_at=min(t.resolved_at + timedelta(hours=r.randint(1, 20)), now))
+
+        # 6) Product / bug link on technical tickets (feedback loop into the backlog)
+        for i, t in enumerate(Ticket.objects.filter(intent="TECHNICAL_ISSUE").order_by("-created_at")[:2]):
+            t.product_link = f"https://tracker.example.com/TBO/API-{142 + i}"
+            t.save(update_fields=["product_link"])
+
+        # 7) Older, closed history that the retention job archives (still exportable / searchable)
+        agencies = list(self.agencies.values())
+        for i in range(8):
+            ag = agencies[i % len(agencies)]
+            intent = ["REFUND_DELAY", "INVOICE_QUERY", "BOOKING_MODIFICATION", "CANCELLATION_REQUEST"][i % 4]
+            created = now - timedelta(days=100 + i * 8)
+            t = self.make_ticket(agency=ag, intent=intent, created_at=created, status="CLOSED", checkin=created + timedelta(days=6))
+            for theme, conf in extract_themes(t.title, t.description):
+                IssueTheme.objects.get_or_create(ticket=t, theme=theme, defaults={"confidence": conf})
+            sla.recalculate(t)
+        archive_closed()
+        for t in Ticket.objects.filter(status__in=["NEW", "OPEN", "PENDING", "ESCALATED"]):
+            sla.recalculate(t)
