@@ -8,6 +8,7 @@ from analytics import views as an
 from audit import views as au
 from conversations import views as cv
 from directory import views as dr
+from ops import views as opsv
 from tickets import views as tk
 
 api = [
@@ -25,11 +26,16 @@ api = [
     path("dashboard/insights", an.DashboardInsightsView.as_view()),
     # tickets
     path("tickets", tk.TicketListCreateView.as_view()),
+    path("tickets/export", opsv.TicketExportView.as_view()),
+    path("tickets/changes", opsv.TicketChangesView.as_view()),
+    path("tickets/archival", opsv.ArchivalView.as_view()),
     path("tickets/<str:pk>", tk.TicketDetailView.as_view()),
     path("tickets/<str:pk>/assign", tk.AssignView.as_view(mode="assign")),
     path("tickets/<str:pk>/reassign", tk.AssignView.as_view(mode="reassign")),
     path("tickets/<str:pk>/resolve", tk.ResolveView.as_view()),
     path("tickets/<str:pk>/close", tk.CloseView.as_view()),
+    path("tickets/<str:pk>/unassign", opsv.UnassignView.as_view()),
+    path("tickets/<str:pk>/csat", opsv.CSATView.as_view()),
     path("tickets/<str:pk>/related", tk.RelatedView.as_view()),
     path("tickets/<str:pk>/link", tk.LinkView.as_view()),
     path("tickets/<str:pk>/timeline", tk.TimelineView.as_view()),
@@ -82,6 +88,18 @@ api = [
     path("ai/analyze-ticket", ai.AnalyzeTicketView.as_view()),
     path("ai/generate-insights", ai.GenerateInsightsView.as_view()),
     path("ai/executions", ai.ExecutionsView.as_view()),
+    path("insights/csat", opsv.CSATInsightsView.as_view()),
+    # macros / canned replies
+    path("macros", opsv.MacroListView.as_view()),
+    path("macros/<uuid:pk>", opsv.MacroDetailView.as_view()),
+    path("macros/<uuid:pk>/use", opsv.MacroUseView.as_view()),
+    # webhooks
+    path("webhooks", opsv.WebhookListView.as_view()),
+    path("webhooks/<uuid:pk>", opsv.WebhookDetailView.as_view()),
+    path("webhooks/<uuid:pk>/test", opsv.WebhookTestView.as_view()),
+    path("webhooks/deliveries/<uuid:pk>/retry", opsv.WebhookRetryView.as_view()),
+    # supplier / agency portal (token link, no login)
+    path("portal/<str:token>", opsv.PortalView.as_view()),
     # audit
     path("audit-logs", au.AuditLogView.as_view()),
     path("audit-logs/actions", au.AuditActionsView.as_view()),

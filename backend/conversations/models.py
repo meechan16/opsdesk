@@ -1,7 +1,12 @@
+import secrets
 import uuid
 
 from django.conf import settings
 from django.db import models
+
+
+def new_portal_token() -> str:
+    return secrets.token_urlsafe(24)
 
 
 class Conversation(models.Model):
@@ -52,6 +57,8 @@ class ConversationRecipient(models.Model):
     email = models.EmailField()
     added_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
+    # Secret per-recipient link for the supplier/agency portal. Removing the recipient revokes it.
+    portal_token = models.CharField(max_length=64, default=new_portal_token, unique=True, editable=False)
 
     class Meta:
         ordering = ["created_at"]

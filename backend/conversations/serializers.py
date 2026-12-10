@@ -6,7 +6,15 @@ from .models import Conversation, ConversationRecipient, Message
 class RecipientSerializer(serializers.ModelSerializer):
     class Meta:
         model = ConversationRecipient
-        fields = ["id", "recipient_type", "recipient_reference", "name", "email", "created_at"]
+        fields = ["id", "recipient_type", "recipient_reference", "name", "email", "created_at", "portal_token"]
+
+    def to_representation(self, obj):
+        data = super().to_representation(obj)
+        user = self.context.get("user")
+        # The portal link is a bearer secret for that recipient: only operations staff may see it.
+        if user is None or getattr(user, "role", None) == "AGENCY":
+            data.pop("portal_token", None)
+        return data
 
 
 class MessageSerializer(serializers.ModelSerializer):

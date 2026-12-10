@@ -32,6 +32,7 @@ INSTALLED_APPS = [
     "conversations",
     "agents",
     "analytics",
+    "ops",
 ]
 
 MIDDLEWARE = [
@@ -103,6 +104,7 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "login": os.environ.get("THROTTLE_LOGIN", "20/min"),
         "ai": os.environ.get("THROTTLE_AI", "60/min"),
+        "portal": os.environ.get("THROTTLE_PORTAL", "30/min"),
     },
 }
 
@@ -124,7 +126,15 @@ CELERY_TASK_ALWAYS_EAGER = env_bool("CELERY_TASK_ALWAYS_EAGER", not bool(REDIS_U
 CELERY_TASK_ACKS_LATE = True
 CELERY_BEAT_SCHEDULE = {
     "recalculate-sla": {"task": "tickets.tasks.recalculate_all_sla", "schedule": 300.0},
+    "archive-closed-tickets": {"task": "ops.tasks.archive_closed_tickets", "schedule": 86400.0},
 }
+
+# Data retention: CLOSED tickets older than this many days are archived (hidden from live queues,
+# still searchable with ?archived=true and included in exports with include_archived=true).
+ARCHIVE_AFTER_DAYS = int(os.environ.get("ARCHIVE_AFTER_DAYS", "90"))
+# Webhooks: block private/loopback targets unless explicitly allowed (SSRF guard).
+WEBHOOKS_ALLOW_PRIVATE = env_bool("WEBHOOKS_ALLOW_PRIVATE", False)
+WEBHOOK_TIMEOUT_SECONDS = float(os.environ.get("WEBHOOK_TIMEOUT_SECONDS", "4"))
 
 # AI provider (OpenAI-compatible). Empty key => deterministic local fallback.
 LLM_API_KEY = os.environ.get("LLM_API_KEY", "")

@@ -99,7 +99,7 @@ class RecipientsView(APIView):
         staff_only(request.user)
         c = get_conv(request.user, pk)
         r = services.add_recipient(c, request.data, request.user)
-        return Response(RecipientSerializer(r).data, status=201)
+        return Response(RecipientSerializer(r, context={"user": request.user}).data, status=201)
 
 
 class RecipientDetailView(APIView):

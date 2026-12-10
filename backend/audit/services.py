@@ -19,7 +19,7 @@ def record(
 ) -> ActivityLog:
     if actor is not None and not actor_label:
         actor_label = actor.name
-    return ActivityLog.objects.create(
+    log = ActivityLog.objects.create(
         action=action,
         entity_type=entity_type,
         entity_id=entity_id,
@@ -31,3 +31,7 @@ def record(
         is_internal=is_internal,
         timestamp=timestamp or timezone.now(),
     )
+    from ops.webhooks import on_activity
+
+    on_activity(log)
+    return log
