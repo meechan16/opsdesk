@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bot, Lock, Mail, Route, Save, Timer } from 'lucide-react'
+import { Archive, Bot, CalendarDays, Lock, Mail, Route, Save, Timer, Webhook, Wand2 } from 'lucide-react'
+import { MacrosCard, WebhooksCard } from '@/components/AdminCards'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
@@ -10,8 +11,10 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { ErrorState, PageHeader, SkeletonRows } from '@/components/ui/misc'
 import { fmtDateTime, humanize } from '@/lib/utils'
+import { REGIONS } from '@/lib/constants'
 
-type Settings = { sla_policy: Record<string, { response: number; resolution: number }>; urgency_thresholds: Record<string, number>; routing_weights: Record<string, number>; automation: { auto_assign_on_create: boolean; ai_confidence_threshold: number } }
+type Settings = { sla_policy: Record<string, { response: number; resolution: number }>; urgency_thresholds: Record<string, number>; routing_weights: Record<string, number>; automation: { auto_assign_on_create: boolean; ai_confidence_threshold: number }; retention: { archive_after_days: number }; regional_calendar: { enabled: boolean; holidays: Record<string, string[]> } }
+interface ArchivalStats { archive_after_days: number; eligible_now: number; archived: number; live: number; policy: string }
 interface Resp { settings: Settings; ai: { provider: string; model: string; configured: boolean }; gateway: { supplier_messaging: string; real: boolean } }
 interface Exec { id: string; agent_name: string; provider: string; model_name: string; status: string; confidence: number | null; execution_time_ms: number; created_at: string; error: string }
 
@@ -19,13 +22,19 @@ export default function SettingsPage() {
   const { user } = useAuth()
   const lead = user!.capabilities.manage_settings
   const q = useQuery({ queryKey: ['settings'], queryFn: () => api.get<Resp>('/settings') })
+  const qc = useQueryClient()
   const ex = useQuery({ queryKey: ['ai-exec'], queryFn: () => api.get<Exec[]>('/ai/executions'), enabled: user!.capabilities.manage_escalations })
+  const arch = useQuery({ queryKey: ['archival'], queryFn: () => api.get<ArchivalStats>('/tickets/archival'), enabled: user!.capabilities.manage_escalations })
+  const runArchive = useMutation({
+    mutationFn: () => api.post<ArchivalStats & { archived: number }>('/tickets/archival'),
+    onSuccess: () => { qc.invalidateQueries(); toast.success('Archival run complete') },
+    onError: (e) => toast.error(e.message),
+  })
   const [s, setS] = useState<Settings | null>(null)
   useEffect(() => { if (q.data) setS(structuredClone(q.data.settings)) }, [q.data])
-  const qc = useQueryClient()
   const save = useMutation({
     mutationFn: (key: keyof Settings) => api.put('/settings', { key, value: s![key] }),
-    onSuccess: (_, key) => { qc.invalidateQueries(); toast.success(`${humanize(key)} saved`, { description: key.startsWith('sla') || key.startsWith('urgency') ? 'All active SLAs were recalculated.' : undefined }) },
+    onSuccess: (_, key) => { qc.invalidateQueries(); toast.success(`${humanize(key)} saved`, { description: key.startsWith('sla') || key.startsWith('urgency') || key === 'regional_calendar' ? 'All active SLAs were recalculated.' : undefined }) },
     onError: (e) => toast.error(e.message),
   })
   if (q.isLoading || !s) return <Card><SkeletonRows /></Card>
@@ -77,6 +86,36 @@ export default function SettingsPage() {
             <label className="flex items-center justify-between gap-3"><span className="text-muted">AI confidence threshold (below → manual review)</span><Input className="w-24" type="number" step="0.05" min={0} max={1} disabled={!lead} value={s.automation.ai_confidence_threshold} onChange={(e) => setS({ ...s, automation: { ...s.automation, ai_confidence_threshold: num(e.target.value) } })} /></label>
           </CardBody>
         </Card>
+        <Card>
+          <CardHeader title="Data retention & archival" icon={<Archive />} subtitle="Closed tickets leave live queues after the window; nothing is deleted" action={<SaveBtn k="retention" />} />
+          <CardBody className="space-y-3 text-[12.5px]">
+            <label className="flex items-center justify-between gap-3"><span className="text-muted">Archive CLOSED tickets after (days)</span><Input className="w-24" type="number" min={1} disabled={!lead} value={s.retention.archive_after_days} onChange={(e) => setS({ ...s, retention: { archive_after_days: num(e.target.value) } })} /></label>
+            {arch.data && (
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="rounded-lg bg-bg/40 py-2"><div className="text-[15px] font-semibold tabular-nums">{arch.data.live}</div><div className="text-[10.5px] text-subtle">live tickets</div></div>
+                <div className="rounded-lg bg-bg/40 py-2"><div className="text-[15px] font-semibold tabular-nums">{arch.data.archived}</div><div className="text-[10.5px] text-subtle">archived</div></div>
+                <div className="rounded-lg bg-bg/40 py-2"><div className="text-[15px] font-semibold tabular-nums">{arch.data.eligible_now}</div><div className="text-[10.5px] text-subtle">eligible now</div></div>
+              </div>
+            )}
+            <p className="text-[11.5px] text-subtle">{arch.data?.policy ?? 'Runs daily via Celery beat.'} Exports and the change feed are uncapped; see docs/DATA_AND_SCALE.md.</p>
+            {lead && <Button size="sm" loading={runArchive.isPending} onClick={() => runArchive.mutate()}><Archive /> Run archival now</Button>}
+          </CardBody>
+        </Card>
+        <Card>
+          <CardHeader title="Regional calendar" icon={<CalendarDays />} subtitle="A public holiday in the agency's region before check-in raises travel urgency" action={<SaveBtn k="regional_calendar" />} />
+          <CardBody className="space-y-2.5 text-[12.5px]">
+            <label className="flex items-center justify-between"><span className="text-muted">Use regional holidays in SLA urgency</span><input type="checkbox" className="accent-[#4F8CFF]" disabled={!lead} checked={s.regional_calendar.enabled} onChange={(e) => setS({ ...s, regional_calendar: { ...s.regional_calendar, enabled: e.target.checked } })} /></label>
+            {REGIONS.map((r) => (
+              <label key={r} className="flex items-center justify-between gap-3"><span className="w-28 text-muted">{r}</span>
+                <Input aria-label={`${r} holidays`} placeholder="YYYY-MM-DD, YYYY-MM-DD" disabled={!lead} value={(s.regional_calendar.holidays[r] ?? []).join(', ')}
+                  onChange={(e) => setS({ ...s, regional_calendar: { ...s.regional_calendar, holidays: { ...s.regional_calendar.holidays, [r]: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) } } })} /></label>
+            ))}
+          </CardBody>
+        </Card>
+      </div>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <MacrosCard canEdit={user!.capabilities.manage_escalations} icon={<Wand2 />} />
+        {lead ? <WebhooksCard icon={<Webhook />} /> : <Card><CardHeader title="Webhooks" icon={<Webhook />} action={<Badge><Lock className="size-3" /> Lead only</Badge>} /><CardBody className="text-[12.5px] text-muted">Outbound webhooks for ticket create/update are managed by the Operations Lead.</CardBody></Card>}
       </div>
       {ex.data && (
         <Card>
