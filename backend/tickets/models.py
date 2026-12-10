@@ -88,6 +88,10 @@ class Ticket(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
     resolved_at = models.DateTimeField(null=True, blank=True)
     resolution_summary = models.TextField(blank=True)
+    # Feedback loop: optional link to a product backlog item / bug raised from this case.
+    product_link = models.URLField(max_length=300, blank=True)
+    # Archival: closed tickets older than the retention window leave live queues but stay queryable/exportable.
+    archived_at = models.DateTimeField(null=True, blank=True, db_index=True)
 
     class Meta:
         ordering = ["-created_at"]
@@ -235,6 +239,8 @@ class IssueTheme(models.Model):
     ticket = models.ForeignKey(Ticket, on_delete=models.CASCADE, related_name="themes")
     theme = models.CharField(max_length=60, db_index=True)
     confidence = models.FloatField(default=1.0)
+    # Where the theme was first mined from: the ticket itself, a supplier/agency conversation, or a ticket note.
+    source = models.CharField(max_length=14, default="TICKET", db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

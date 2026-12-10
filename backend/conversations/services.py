@@ -24,8 +24,8 @@ def visible_messages(conversation, user):
     return qs
 
 
-def _log(conv, actor, action, summary, metadata=None, internal=True):
-    record(action=action, entity_type="conversation", entity_id=conv.id, ticket=conv.ticket, actor=actor,
+def _log(conv, actor, action, summary, metadata=None, internal=True, actor_label=""):
+    record(action=action, entity_type="conversation", entity_id=conv.id, ticket=conv.ticket, actor=actor, actor_label=actor_label,
            summary=summary, metadata={"conversation_id": str(conv.id), "subject": conv.subject, **(metadata or {})}, is_internal=internal)
 
 
@@ -117,6 +117,10 @@ def send_message(conv, actor, *, content: str, visibility: str, approved: bool =
     if conv.ticket and actor.role != Role.AGENCY and not conv.ticket.first_response_at and conv.conversation_type == Conversation.Type.AGENCY:
         conv.ticket.first_response_at = now
         conv.ticket.save(update_fields=["first_response_at", "updated_at"])
+    if conv.ticket_id:
+        from agents.themes import record_themes
+
+        record_themes(conv.ticket, content, "CONVERSATION")
     _log(conv, actor, "message_sent",
          f"Message sent on '{conv.subject}' to {len(recipients)} recipient(s)" + (" [simulated delivery]" if delivery == "SIMULATED_DELIVERED" else ""),
          {"message_id": str(msg.id), "delivery_status": delivery, "ai_drafted": ai_drafted, "recipients": recipients},
@@ -125,8 +129,10 @@ def send_message(conv, actor, *, content: str, visibility: str, approved: bool =
 
 
 @transaction.atomic
-def log_inbound(conv, actor, *, content: str, sender_label: str) -> Message:
-    """Record a reply received from a supplier/agency (simulated inbound for the demo)."""
+def log_inbound(conv, actor, *, content: str, sender_label: str, via: str = "manual") -> Message:
+    """Record a reply received from a supplier/agency (logged by staff, or posted via the portal)."""
+    if not content or not content.strip():
+        raise BusinessRuleError("Message content is required.", code="content_required")
     now = timezone.now()
     msg = Message.objects.create(conversation=conv, sender=None, sender_label=sender_label or "Supplier", content=content,
                                  visibility=Message.Visibility.EXTERNAL_MESSAGE, direction=Message.Direction.INBOUND,
@@ -134,5 +140,10 @@ def log_inbound(conv, actor, *, content: str, sender_label: str) -> Message:
     conv.status = Conversation.State.RESPONDED
     conv.last_message_at = now
     conv.save(update_fields=["status", "last_message_at"])
-    _log(conv, actor, "message_received", f"Reply received from {msg.sender_label} on '{conv.subject}'", {"message_id": str(msg.id)})
+    if conv.ticket_id:
+        from agents.themes import record_themes
+
+        record_themes(conv.ticket, content, "CONVERSATION")
+    _log(conv, actor, "message_received", f"Reply received from {msg.sender_label} on '{conv.subject}'" + (" via portal" if via == "portal" else ""),
+         {"message_id": str(msg.id), "via": via}, actor_label="" if actor else f"{msg.sender_label} (portal)")
     return msg

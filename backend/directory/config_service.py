@@ -32,6 +32,16 @@ DEFAULTS: dict[str, dict] = {
         "priority_fit": 15,
         "workload_penalty": 30,
     },
+    "retention": {
+        # CLOSED tickets older than this are archived (never deleted; still searchable/exportable).
+        "archive_after_days": 90,
+    },
+    "regional_calendar": {
+        # Optional region calendar flag: a public holiday in the agency's region between now and
+        # check-in raises travel urgency (supplier and ops desks are thin on holidays).
+        "enabled": True,
+        "holidays": {},  # {"Middle East": ["2026-12-11"], ...}
+    },
     "automation": {
         "auto_assign_on_create": True,
         "ai_confidence_threshold": 0.6,

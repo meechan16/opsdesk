@@ -104,7 +104,7 @@ def create_ticket(*, data: dict, actor: User, run_intelligence: bool = True, cre
 
 
 # ---------------------------------------------------------------- updates
-EDITABLE_FIELDS = ["title", "description", "category", "intent", "priority", "tboh", "supplier", "checkin_date", "lcd"]
+EDITABLE_FIELDS = ["title", "description", "category", "intent", "priority", "tboh", "supplier", "checkin_date", "lcd", "product_link"]
 
 
 @transaction.atomic
@@ -223,14 +223,19 @@ def assign(ticket: Ticket, agent: User | None, actor: User | None, *, method: st
         assigned_at=now,
     )
     verb = "reassigned" if previous else "assigned"
+    if agent is None:
+        action = "ticket_unassigned"
+    else:
+        action = "ticket_reassigned" if previous else "ticket_assigned"
     record(
-        action="ticket_reassigned" if previous else "ticket_assigned",
+        action=action,
         entity_type="ticket",
         entity_id=ticket.id,
         ticket=ticket,
         actor=actor,
         actor_label=actor_label or (actor.name if actor else "routing-engine"),
-        summary=f"Ticket {verb} to {agent.name if agent else 'nobody'}" + (f" (from {previous.name})" if previous else "") + f" [{method.lower()}]",
+        summary=(f"Ticket unassigned (was {previous.name}); back in triage" + (f": {reasons[0]}" if reasons else "")) if agent is None else
+                f"Ticket {verb} to {agent.name}" + (f" (from {previous.name})" if previous else "") + f" [{method.lower()}]",
         metadata={
             "previous_agent": previous.name if previous else None,
             "new_agent": agent.name if agent else None,
@@ -267,6 +272,13 @@ def reassign(ticket, agent, actor, reason: str = ""):
     """Manual transfer. Conversation recipients are intentionally untouched."""
     t = assign(ticket, agent, actor, method="MANUAL", reasons=[reason] if reason else ["Manual reassignment"])
     return t
+
+
+def unassign(ticket, actor, reason: str = ""):
+    """Clear ownership: the ticket returns to the triage (unassigned) queue. Recipients are untouched."""
+    if ticket.assigned_agent_id is None:
+        raise BusinessRuleError("Ticket is already unassigned.", code="already_unassigned")
+    return assign(ticket, None, actor, method="MANUAL", reasons=[reason] if reason else ["Returned to triage"])
 
 
 # ---------------------------------------------------------------- escalation
@@ -408,6 +420,9 @@ def add_note(ticket: Ticket, actor: User, content: str, visibility: str) -> Tick
         ticket.first_response_at = note.created_at
         ticket.save(update_fields=["first_response_at", "updated_at"])
         sla.recalculate(ticket)
+    from agents.themes import record_themes
+
+    record_themes(ticket, content, "NOTE")
     record(
         action="internal_note" if internal else "external_message",
         entity_type="ticket",

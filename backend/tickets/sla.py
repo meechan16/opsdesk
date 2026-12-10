@@ -53,6 +53,8 @@ def evaluate(
     now: datetime | None = None,
     policy: dict | None = None,
     thresholds: dict | None = None,
+    region: str | None = None,
+    calendar: dict | None = None,
 ) -> SLAEvaluation:
     now = now or timezone.now()
     policy = policy or get_setting("sla_policy")
@@ -94,6 +96,20 @@ def evaluate(
                 bump("CRITICAL", "Last cancellation date has passed on an unresolved cancellation-sensitive case")
             elif 0 <= hours_to_lcd <= t["high_lcd_hours"]:
                 bump("HIGH", f"Last cancellation date in {_fmt_hours(hours_to_lcd)} (≤ {t['high_lcd_hours']} h)")
+        # Optional regional calendar flag: a public holiday in the agency's region before check-in.
+        if region and hours_to_checkin is not None and hours_to_checkin >= 0:
+            cal = calendar if calendar is not None else get_setting("regional_calendar")
+            if cal.get("enabled"):
+                today, arrive = timezone.localdate(now), timezone.localtime(checkin_date).date()
+                for d in sorted(cal.get("holidays", {}).get(region, [])):
+                    try:
+                        day = datetime.fromisoformat(str(d)).date()
+                    except ValueError:
+                        continue
+                    if today <= day <= arrive:
+                        bump("HIGH" if hours_to_checkin <= t["medium_checkin_hours"] else "MEDIUM",
+                             f"Regional holiday in {region} on {day:%d %b} before check-in: supplier and ops desks run thin")
+                        break
         if status != Status.PENDING:
             if remaining_fraction < t["high_sla_remaining_fraction"] and remaining > 0:
                 bump("HIGH", f"Only {remaining_fraction:.0%} of the resolution SLA remains")
@@ -175,6 +191,7 @@ def evaluate_ticket(ticket, now=None) -> SLAEvaluation:
         first_response_at=ticket.first_response_at,
         resolved_at=ticket.resolved_at,
         now=now,
+        region=ticket.agency.region if ticket.agency_id else None,
     )
 
 

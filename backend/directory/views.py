@@ -197,7 +197,7 @@ class SettingsView(APIView):
         new = set_setting(key, value)
         record(action="settings_changed", entity_type="setting", entity_id="00000000-0000-0000-0000-000000000000", actor=request.user,
                summary=f"Setting '{key}' updated", metadata={"key": key, "value": value})
-        if key in ("sla_policy", "urgency_thresholds"):
+        if key in ("sla_policy", "urgency_thresholds", "regional_calendar"):
             from tickets.tasks import recalculate_all_sla
 
             recalculate_all_sla.apply()

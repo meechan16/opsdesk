@@ -108,9 +108,23 @@ def daily_series(f: dict, qs) -> list[dict]:
     return series
 
 
-def themes(qs, limit=10) -> list[dict]:
-    rows = IssueTheme.objects.filter(ticket__in=qs).values("theme").annotate(count=Count("id"), open=Count("id", filter=Q(ticket__status__in=ACTIVE_STATUSES))).order_by("-count")[:limit]
-    return list(rows)
+def themes(qs, limit=10, samples=3) -> list[dict]:
+    """Top themes with open count, this-week count, where they were mined from, and sample tickets."""
+    week_ago = timezone.now() - timedelta(days=7)
+    base = IssueTheme.objects.filter(ticket__in=qs)
+    rows = list(base.values("theme").annotate(
+        count=Count("id"), open=Count("id", filter=Q(ticket__status__in=ACTIVE_STATUSES)),
+        this_week=Count("id", filter=Q(ticket__created_at__gte=week_ago)),
+    ).order_by("-count")[:limit])
+    for r in rows:
+        items = base.filter(theme=r["theme"])
+        r["sources"] = {x["source"]: x["c"] for x in items.values("source").annotate(c=Count("id"))}
+        r["samples"] = [
+            {"id": str(i.ticket_id), "ticket_number": i.ticket.ticket_number, "title": i.ticket.title, "status": i.ticket.status,
+             "agency": i.ticket.agency.name, "source": i.source}
+            for i in items.select_related("ticket", "ticket__agency").order_by("-ticket__created_at")[:samples]
+        ]
+    return rows
 
 
 def supplier_breakdown(qs) -> list[dict]:

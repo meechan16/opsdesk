@@ -29,7 +29,7 @@ class TicketListSerializer(serializers.ModelSerializer):
         fields = ["id", "ticket_number", "title", "agency", "agency_name", "agency_region", "tboh", "category", "intent",
                   "priority", "status", "classification_status", "assigned_agent", "supplier", "supplier_name",
                   "checkin_date", "lcd", "created_at", "updated_at", "resolved_at", "sla_status", "travel_urgency",
-                  "risk_score", "resolution_deadline"]
+                  "risk_score", "resolution_deadline", "archived_at"]
 
 
 class AssignmentSerializer(serializers.ModelSerializer):
@@ -71,16 +71,27 @@ class TicketDetailSerializer(TicketListSerializer):
     agency_country = serializers.CharField(source="agency.country", read_only=True)
     agency_code = serializers.CharField(source="agency.agency_code", read_only=True)
     open_escalation = serializers.SerializerMethodField()
+    csat = serializers.SerializerMethodField()
+    themes = serializers.SerializerMethodField()
 
     class Meta(TicketListSerializer.Meta):
         fields = TicketListSerializer.Meta.fields + [
             "description", "sla", "created_by", "allowed_transitions", "agency_country", "agency_code",
             "classification_confidence", "first_response_at", "ai_summary", "context_summary", "resolution_summary",
-            "open_escalation",
+            "open_escalation", "product_link", "csat", "themes",
         ]
 
     def get_allowed_transitions(self, obj):
         return allowed_transitions(obj.status)
+
+    def get_csat(self, obj):
+        c = getattr(obj, "csat", None)
+        if c is None:
+            return None
+        return {"rating": c.rating, "comment": c.comment, "created_at": c.created_at}
+
+    def get_themes(self, obj):
+        return [{"theme": t.theme, "source": t.source} for t in obj.themes.all()]
 
     def get_open_escalation(self, obj):
         e = obj.escalations.exclude(status="RESOLVED").select_related("assigned_manager").first()
@@ -117,6 +128,7 @@ class TicketUpdateSerializer(serializers.Serializer):
     supplier = serializers.PrimaryKeyRelatedField(queryset=Supplier.objects.all(), required=False, allow_null=True)
     checkin_date = serializers.DateTimeField(required=False, allow_null=True)
     lcd = serializers.DateTimeField(required=False, allow_null=True)
+    product_link = serializers.URLField(max_length=300, required=False, allow_blank=True)
 
 
 class NoteSerializer(serializers.ModelSerializer):

@@ -71,6 +71,14 @@ def filter_tickets(qs, params, user, skip_search=False):
         qs = qs.filter(supplier_id=v)
     if v := params.get("tboh"):
         qs = qs.filter(tboh__iexact=v)
+    if v := _csv(params.get("region")):
+        qs = qs.filter(agency__region__in=v)
+    # Archival: archived tickets leave live queues unless explicitly requested.
+    arch = params.get("archived")
+    if arch in ("true", "only"):
+        qs = qs.filter(archived_at__isnull=False)
+    elif arch != "all" and not params.get("tboh"):
+        qs = qs.filter(archived_at__isnull=True)
     if v := params.get("assigned"):
         if v == "unassigned":
             qs = qs.filter(assigned_agent__isnull=True)
