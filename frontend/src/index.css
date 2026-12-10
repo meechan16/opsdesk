@@ -1,0 +1,48 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/jetbrains-mono';
+
+@theme {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+  --color-bg: #0b1020;
+  --color-sidebar: #101729;
+  --color-surface: #151f32;
+  --color-surface-2: #1c2940;
+  --color-surface-3: #223150;
+  --color-border: #28364b;
+  --color-border-strong: #34455f;
+  --color-accent: #4f8cff;
+  --color-accent-hover: #6a9fff;
+  --color-cyan: #36c8d5;
+  --color-success: #35c48d;
+  --color-warning: #f5b942;
+  --color-danger: #f16b75;
+  --color-fg: #f4f7fc;
+  --color-muted: #9aaac0;
+  --color-subtle: #6b7c95;
+  --radius-card: 12px;
+  --animate-fade-in: fade-in 160ms ease-out;
+  @keyframes fade-in {
+    from { opacity: 0; transform: translateY(2px); }
+    to { opacity: 1; transform: none; }
+  }
+}
+
+@layer base {
+  html, body, #root { height: 100%; }
+  body {
+    @apply bg-bg text-fg font-sans antialiased;
+    font-feature-settings: 'cv11', 'ss01';
+  }
+  ::selection { background: rgb(79 140 255 / 0.35); }
+  * { scrollbar-width: thin; scrollbar-color: #28364b transparent; }
+  input, select, textarea { color-scheme: dark; }
+}
+
+@layer components {
+  .card { @apply rounded-[var(--radius-card)] border border-border bg-surface shadow-[0_1px_0_rgba(255,255,255,0.03)_inset,0_8px_24px_-12px_rgba(0,0,0,0.5)]; }
+  .label { @apply text-[11px] font-medium uppercase tracking-[0.06em] text-subtle; }
+  .mono { @apply font-mono text-[12px]; }
+  .focus-ring { @apply outline-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-0; }
+}
