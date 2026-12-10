@@ -2,13 +2,13 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  AlertTriangle, ArrowLeft, Bot, CalendarClock, CheckCircle2, ChevronRight, Clock, GitBranch, Link2, Lock, MessageSquare, MessagesSquare, Route, Send,
-  ShieldAlert, Sparkles, Timer, UserCheck, Users,
+  AlertTriangle, Archive, ArrowLeft, Bot, Bug, CalendarClock, CheckCircle2, ChevronRight, Clock, ExternalLink, GitBranch, Link2, Lock, MessageSquare, MessagesSquare, Route, Send,
+  ShieldAlert, Sparkles, Star, Tags, Timer, UserCheck, UserMinus, Users, Wand2,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
-import type { Agency, Conversation, Intelligence, Paginated, RelatedTicket, Status, TicketDetail, TicketListItem, TimelineItem, RoutingCandidate } from '@/lib/types'
+import type { Agency, Conversation, Intelligence, MacroSuggestion, Paginated, RelatedTicket, Status, TicketDetail, TicketListItem, TimelineItem, RoutingCandidate } from '@/lib/types'
 import { ESCALATION_REASONS, INTENTS, PRIORITIES, intentLabel, CATEGORIES } from '@/lib/constants'
 import { Card, CardBody, CardHeader } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -45,6 +45,7 @@ export default function TicketDetailPage() {
             {t.sla && <SLABadge value={t.sla.sla_status} />}
             {t.sla && t.sla.travel_urgency !== 'NORMAL' && <UrgencyBadge value={t.sla.travel_urgency} />}
             {t.classification_status === 'NEEDS_REVIEW' && <Badge tone="warning"><Sparkles className="size-3" /> Classification needs review</Badge>}
+            {t.archived_at && <Badge><Archive className="size-3" /> Archived {fmtDateTime(t.archived_at)}</Badge>}
           </div>
         </div>
         {staff && <ActionBar t={t} />}
@@ -68,6 +69,7 @@ export default function TicketDetailPage() {
               </CardBody>
             </Card>
           )}
+          <CSATCard t={t} />
           <ConversationsCard t={t} />
           <TimelineCard t={t} />
         </div>
@@ -88,7 +90,7 @@ function useTicketMutation<TVars>(fn: (v: TVars) => Promise<unknown>, success: s
 }
 
 function ActionBar({ t }: { t: TicketDetail }) {
-  const [dlg, setDlg] = useState<null | 'assign' | 'escalate' | 'resolve' | 'link' | 'conv'>(null)
+  const [dlg, setDlg] = useState<null | 'assign' | 'escalate' | 'resolve' | 'link' | 'conv' | 'unassign'>(null)
   const active = !['RESOLVED', 'CLOSED'].includes(t.status)
   const statusMut = useTicketMutation((s: Status) => api.patch(`/tickets/${t.id}`, { status: s }), 'Status updated')
   const closeMut = useTicketMutation(() => api.post(`/tickets/${t.id}/close`), 'Ticket closed')
@@ -102,6 +104,7 @@ function ActionBar({ t }: { t: TicketDetail }) {
         </Select>
       )}
       {active && <Button onClick={() => setDlg('assign')}><UserCheck /> {t.assigned_agent ? 'Reassign' : 'Assign'}</Button>}
+      {active && t.assigned_agent && <Button variant="ghost" onClick={() => setDlg('unassign')} title="Return to the triage queue"><UserMinus /> Unassign</Button>}
       {active && <Button onClick={() => setDlg('conv')}><MessagesSquare /> Contact supplier</Button>}
       {active && t.status !== 'ESCALATED' && <Button variant="warning" onClick={() => setDlg('escalate')}><ShieldAlert /> Escalate</Button>}
       {active && <Button variant="primary" onClick={() => setDlg('resolve')}><CheckCircle2 /> Resolve</Button>}
@@ -109,6 +112,7 @@ function ActionBar({ t }: { t: TicketDetail }) {
       <AssignDialog t={t} open={dlg === 'assign'} onOpenChange={(v) => setDlg(v ? 'assign' : null)} />
       <EscalateDialog t={t} open={dlg === 'escalate'} onOpenChange={(v) => setDlg(v ? 'escalate' : null)} />
       <ResolveDialog t={t} open={dlg === 'resolve'} onOpenChange={(v) => setDlg(v ? 'resolve' : null)} />
+      <UnassignDialog t={t} open={dlg === 'unassign'} onOpenChange={(v) => setDlg(v ? 'unassign' : null)} />
       <NewConversationDialog ticket={t} open={dlg === 'conv'} onOpenChange={(v) => setDlg(v ? 'conv' : null)} onCreated={() => {}} />
     </div>
   )
@@ -199,6 +203,17 @@ function EscalateDialog({ t, open, onOpenChange }: { t: TicketDetail; open: bool
   )
 }
 
+function UnassignDialog({ t, open, onOpenChange }: { t: TicketDetail; open: boolean; onOpenChange: (v: boolean) => void }) {
+  const [reason, setReason] = useState('')
+  const mut = useTicketMutation(() => api.post(`/tickets/${t.id}/unassign`, { reason }), 'Returned to triage', () => { onOpenChange(false); setReason('') })
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange} title={`Unassign ${t.ticket_number}`} description={`${t.assigned_agent?.name} will no longer own this ticket. It goes back to the triage (unassigned) queue; conversation recipients are unchanged.`}
+      footer={<><Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button><Button variant="warning" loading={mut.isPending} onClick={() => mut.mutate(undefined)}><UserMinus /> Unassign</Button></>}>
+      <Field label="Reason (shown on the timeline)" htmlFor="un-r"><Input id="un-r" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Wrong region, needs re-routing" /></Field>
+    </Dialog>
+  )
+}
+
 function ResolveDialog({ t, open, onOpenChange }: { t: TicketDetail; open: boolean; onOpenChange: (v: boolean) => void }) {
   const [summary, setSummary] = useState('')
   const mut = useTicketMutation(() => api.post(`/tickets/${t.id}/resolve`, { resolution_summary: summary }), 'Ticket resolved', () => onOpenChange(false))
@@ -226,7 +241,7 @@ function InfoColumn({ t }: { t: TicketDetail }) {
         <CardHeader title="Ticket information" action={staff && <Button size="sm" variant="ghost" onClick={() => setEdit(true)}>Edit</Button>} />
         <CardBody className="divide-y divide-border/50 py-2">
           {row('Ticket ID', <span className="mono">{t.ticket_number}</span>)}
-          {row('TBOH', <Link to={`/tickets?tboh=${t.tboh}&search=${t.tboh}`} className="mono text-accent hover:underline">{t.tboh}</Link>)}
+          {row('TBOH', <Link to={`/tickets?tboh=${t.tboh}`} className="mono text-accent hover:underline" title="Open the linked-case view">{t.tboh}</Link>)}
           {row('Agency', staff ? <Link to={`/agencies/${t.agency}`} className="text-accent hover:underline">{t.agency_name}</Link> : t.agency_name)}
           {row('Region', `${t.agency_region} · ${t.agency_country}`)}
           {row('Supplier', t.supplier_name ?? '—')}
@@ -236,8 +251,21 @@ function InfoColumn({ t }: { t: TicketDetail }) {
           {row('Assignee', t.assigned_agent ? <span className="inline-flex items-center gap-1.5"><Avatar name={t.assigned_agent.name} size="sm" />{t.assigned_agent.name}</span> : <span className="text-warning">Unassigned</span>)}
           {row('Created', `${fmtDateTime(t.created_at)} · ${t.created_by?.name ?? ''}`)}
           {t.resolved_at && row('Resolved', fmtDateTime(t.resolved_at))}
+          {staff && row('Product / bug', t.product_link
+            ? <a href={t.product_link} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 text-accent hover:underline"><Bug className="size-3.5" />{t.product_link.replace(/^https?:\/\//, '').slice(0, 32)}<ExternalLink className="size-3" /></a>
+            : (t.intent === 'TECHNICAL_ISSUE' || t.themes?.some((x) => x.theme === 'API / integration error' || x.theme === 'Inventory / availability sync'))
+              ? <button onClick={() => setEdit(true)} className="text-warning hover:underline">Suggested: link a bug</button>
+              : <span className="text-subtle">—</span>)}
         </CardBody>
       </Card>
+      {staff && t.themes?.length > 0 && (
+        <Card>
+          <CardHeader title="Themes" icon={<Tags />} subtitle="Mined from the ticket, its conversations and notes" />
+          <CardBody className="flex flex-wrap gap-1.5">
+            {t.themes.map((x) => <Badge key={x.theme} tone={x.source === 'CONVERSATION' ? 'cyan' : x.source === 'NOTE' ? 'warning' : 'neutral'} title={`Found in: ${humanize(x.source)}`}>{x.theme}{x.source !== 'TICKET' && <span className="text-[10px] opacity-70"> · {humanize(x.source)}</span>}</Badge>)}
+          </CardBody>
+        </Card>
+      )}
       <Card>
         <CardHeader title="Travel" icon={<CalendarClock />} />
         <CardBody className="space-y-3">
@@ -279,16 +307,17 @@ function InfoColumn({ t }: { t: TicketDetail }) {
 }
 
 function EditDialog({ t, open, onOpenChange }: { t: TicketDetail; open: boolean; onOpenChange: (v: boolean) => void }) {
-  const [v, setV] = useState({ priority: t.priority, intent: t.intent, category: t.category, tboh: t.tboh })
+  const [v, setV] = useState({ priority: t.priority, intent: t.intent, category: t.category, tboh: t.tboh, product_link: t.product_link ?? '' })
   const mut = useTicketMutation(() => api.patch(`/tickets/${t.id}`, v), 'Ticket updated', () => onOpenChange(false))
   return (
-    <Dialog open={open} onOpenChange={(o) => { onOpenChange(o); if (o) setV({ priority: t.priority, intent: t.intent, category: t.category, tboh: t.tboh }) }} title="Edit ticket" description="Changes are recorded in the audit log. Manual classification overrides AI."
+    <Dialog open={open} onOpenChange={(o) => { onOpenChange(o); if (o) setV({ priority: t.priority, intent: t.intent, category: t.category, tboh: t.tboh, product_link: t.product_link ?? '' }) }} title="Edit ticket" description="Changes are recorded in the audit log. Manual classification overrides AI."
       footer={<><Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button><Button variant="primary" loading={mut.isPending} onClick={() => mut.mutate(undefined)}>Save changes</Button></>}>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Priority" htmlFor="ed-p"><Select id="ed-p" value={v.priority} onChange={(e) => setV({ ...v, priority: e.target.value as typeof v.priority })}>{PRIORITIES.map((p) => <option key={p} value={p}>{humanize(p)}</option>)}</Select></Field>
         <Field label="Category" htmlFor="ed-c"><Select id="ed-c" value={v.category} onChange={(e) => setV({ ...v, category: e.target.value })}>{CATEGORIES.map((p) => <option key={p} value={p}>{humanize(p)}</option>)}</Select></Field>
         <Field label="Intent" htmlFor="ed-i"><Select id="ed-i" value={v.intent} onChange={(e) => setV({ ...v, intent: e.target.value })}>{INTENTS.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}</Select></Field>
         <Field label="TBOH" htmlFor="ed-t"><Input id="ed-t" className="mono" value={v.tboh} onChange={(e) => setV({ ...v, tboh: e.target.value.toUpperCase() })} /></Field>
+        <div className="col-span-2"><Field label="Product backlog / bug link (optional)" htmlFor="ed-pl"><Input id="ed-pl" type="url" placeholder="https://tracker.example.com/TBO/API-142" value={v.product_link} onChange={(e) => setV({ ...v, product_link: e.target.value })} /></Field></div>
       </div>
     </Dialog>
   )
@@ -300,12 +329,14 @@ const EVENT_ICON: Record<string, React.ReactNode> = {
   status_changed: <GitBranch />, ticket_resolved: <CheckCircle2 />, ticket_closed: <CheckCircle2 />, escalation_triggered: <ShieldAlert />,
   escalation_resolved: <CheckCircle2 />, escalation_acknowledged: <ShieldAlert />, internal_note: <Lock />, external_message: <MessageSquare />,
   conversation_created: <MessagesSquare />, message_sent: <Send />, message_received: <MessageSquare />, priority_changed: <AlertTriangle />, ticket_linked: <Link2 />,
-  recipient_added: <Users />, recipient_removed: <Users />, routing_no_candidate: <AlertTriangle />,
+  recipient_added: <Users />, recipient_removed: <Users />, routing_no_candidate: <AlertTriangle />, ticket_unassigned: <UserMinus />,
+  csat_submitted: <Star />, macro_used: <Wand2 />,
 }
 const EVENT_TONE: Record<string, string> = {
   ai_classifier: 'text-cyan border-cyan/30 bg-cyan/10', ai_context: 'text-cyan border-cyan/30 bg-cyan/10', escalation_triggered: 'text-[#b9a4ff] border-[#9b7cff]/30 bg-[#9b7cff]/10',
   ticket_resolved: 'text-success border-success/30 bg-success/10', escalation_resolved: 'text-success border-success/30 bg-success/10', internal_note: 'text-warning border-warning/30 bg-warning/10',
   priority_changed: 'text-warning border-warning/30 bg-warning/10', routing_no_candidate: 'text-danger border-danger/30 bg-danger/10',
+  ticket_unassigned: 'text-warning border-warning/30 bg-warning/10', csat_submitted: 'text-success border-success/30 bg-success/10',
 }
 
 function TimelineCard({ t }: { t: TicketDetail }) {
@@ -315,21 +346,51 @@ function TimelineCard({ t }: { t: TicketDetail }) {
   const [mode, setMode] = useState<'INTERNAL_NOTE' | 'EXTERNAL_MESSAGE'>(staff ? 'INTERNAL_NOTE' : 'EXTERNAL_MESSAGE')
   const [text, setText] = useState('')
   const [filter, setFilter] = useState<'all' | 'notes' | 'system'>('all')
-  const mut = useTicketMutation(() => api.post(`/tickets/${t.id}/notes`, { content: text, visibility: mode }), mode === 'INTERNAL_NOTE' ? 'Internal note added' : 'Reply posted', () => setText(''))
+  const [nextStatus, setNextStatus] = useState('')
+  const macros = useQuery({ queryKey: ['macros', t.id, t.intent], queryFn: () => api.get<MacroSuggestion[]>('/macros', { ticket: t.id }), enabled: staff })
+  const mut = useTicketMutation(async () => {
+    await api.post(`/tickets/${t.id}/notes`, { content: text, visibility: mode })
+    if (nextStatus && t.allowed_transitions.includes(nextStatus as Status)) {
+      if (nextStatus === 'RESOLVED') await api.post(`/tickets/${t.id}/resolve`, { resolution_summary: text.slice(0, 500) })
+      else await api.patch(`/tickets/${t.id}`, { status: nextStatus })
+    }
+  }, mode === 'INTERNAL_NOTE' ? 'Internal note added' : 'Reply posted', () => { setText(''); setNextStatus('') })
+  const applyMacro = async (id: string) => {
+    const m = macros.data?.find((x) => x.id === id)
+    if (!m) return
+    try {
+      const r = await api.post<{ rendered: string; visibility: typeof mode; set_status: string }>(`/macros/${id}/use`, { ticket: t.id })
+      setText(r.rendered)
+      setMode(r.visibility)
+      setNextStatus(r.set_status && t.allowed_transitions.includes(r.set_status as Status) ? r.set_status : '')
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
   const items = (q.data ?? []).filter((i) => filter === 'all' || (filter === 'notes' ? i.kind === 'note' : i.kind === 'event'))
   return (
     <Card>
       <CardHeader title="Activity timeline" icon={<Clock />} action={<Tabs value={filter} onChange={setFilter} items={[{ value: 'all', label: 'All' }, { value: 'notes', label: 'Notes' }, { value: 'system', label: 'Events' }]} />} />
       <div className="border-b border-border p-3">
         {staff && (
-          <div className="mb-2 flex gap-1">
+          <div className="mb-2 flex flex-wrap items-center gap-1">
             <button onClick={() => setMode('INTERNAL_NOTE')} className={cn('flex items-center gap-1 rounded-md px-2 py-1 text-[12px]', mode === 'INTERNAL_NOTE' ? 'bg-warning/15 text-warning' : 'text-muted hover:text-fg')}><Lock className="size-3" /> Internal note</button>
             <button onClick={() => setMode('EXTERNAL_MESSAGE')} className={cn('flex items-center gap-1 rounded-md px-2 py-1 text-[12px]', mode === 'EXTERNAL_MESSAGE' ? 'bg-accent/15 text-accent' : 'text-muted hover:text-fg')}><MessageSquare className="size-3" /> Reply to agency</button>
+            {macros.data && macros.data.length > 0 && (
+              <Select aria-label="Insert macro" className="ml-auto h-7 w-[230px] text-[12px]" value="" onChange={(e) => e.target.value && applyMacro(e.target.value)}>
+                <option value="">Insert macro…</option>
+                {macros.data.some((m) => m.suggested) && <optgroup label={`Suggested for ${intentLabel(t.intent)}`}>{macros.data.filter((m) => m.suggested).map((m) => <option key={m.id} value={m.id}>★ {m.title}</option>)}</optgroup>}
+                <optgroup label="All macros">{macros.data.filter((m) => !m.suggested).map((m) => <option key={m.id} value={m.id}>{m.title}</option>)}</optgroup>
+              </Select>
+            )}
           </div>
         )}
-        <Textarea aria-label="Add a note" value={text} onChange={(e) => setText(e.target.value)} rows={2} className={cn('min-h-[60px]', mode === 'INTERNAL_NOTE' && 'border-warning/30')}
+        <Textarea aria-label="Add a note" value={text} onChange={(e) => setText(e.target.value)} rows={text.length > 120 ? 6 : 2} className={cn('min-h-[60px]', mode === 'INTERNAL_NOTE' && 'border-warning/30')}
           placeholder={mode === 'INTERNAL_NOTE' ? 'Internal note: never visible to agencies or suppliers' : 'Message visible to the agency'} />
-        <div className="mt-2 flex justify-end"><Button size="sm" variant={mode === 'INTERNAL_NOTE' ? 'warning' : 'primary'} disabled={!text.trim()} loading={mut.isPending} onClick={() => mut.mutate(undefined)}><Send /> {mode === 'INTERNAL_NOTE' ? 'Add note' : 'Send reply'}</Button></div>
+        <div className="mt-2 flex items-center justify-end gap-3">
+          {nextStatus && <label className="flex items-center gap-1.5 text-[11.5px] text-muted"><input type="checkbox" className="accent-[#4F8CFF]" checked onChange={() => setNextStatus('')} /> Also move ticket to <b className="text-fg">{humanize(nextStatus)}</b></label>}
+          <Button size="sm" variant={mode === 'INTERNAL_NOTE' ? 'warning' : 'primary'} disabled={!text.trim()} loading={mut.isPending} onClick={() => mut.mutate(undefined)}><Send /> {mode === 'INTERNAL_NOTE' ? 'Add note' : 'Send reply'}</Button>
+        </div>
       </div>
       <div className="px-4 py-3">
         {q.isLoading && <SkeletonRows rows={5} className="p-0" />}
@@ -362,6 +423,51 @@ function TimelineCard({ t }: { t: TicketDetail }) {
       </div>
     </Card>
   )
+}
+
+function CSATCard({ t }: { t: TicketDetail }) {
+  const { user } = useAuth()
+  const agency = user?.role === 'AGENCY'
+  const [rating, setRating] = useState(0)
+  const [hover, setHover] = useState(0)
+  const [comment, setComment] = useState('')
+  const mut = useTicketMutation(() => api.post(`/tickets/${t.id}/csat`, { rating, comment }), 'Thanks for your feedback')
+  const resolved = t.status === 'RESOLVED' || t.status === 'CLOSED'
+  if (!resolved) return null
+  if (t.csat) {
+    return (
+      <Card data-testid="csat-result">
+        <CardBody className="flex flex-wrap items-center gap-3 text-[12.5px]">
+          <Star className="size-4 text-warning" />
+          <span className="font-medium">{agency ? 'You rated this resolution' : 'Agency rated this resolution'}</span>
+          <Stars value={t.csat.rating} />
+          {t.csat.comment && <span className="text-muted">“{t.csat.comment}”</span>}
+          <span className="ml-auto text-[11px] text-subtle">{fmtRelative(t.csat.created_at)}</span>
+        </CardBody>
+      </Card>
+    )
+  }
+  if (!agency) return <Card><CardBody className="flex items-center gap-2 text-[12.5px] text-muted"><Star className="size-4" /> Waiting for the agency's CSAT rating.</CardBody></Card>
+  return (
+    <Card className="border-warning/25" data-testid="csat-form">
+      <CardHeader title="How did we do?" icon={<Star className="text-warning" />} subtitle="Rate how this ticket was resolved. Your feedback goes to the TBO operations lead." />
+      <CardBody className="space-y-3">
+        <div className="flex items-center gap-1" role="radiogroup" aria-label="Rating" onMouseLeave={() => setHover(0)}>
+          {[1, 2, 3, 4, 5].map((n) => (
+            <button key={n} type="button" role="radio" aria-checked={rating === n} aria-label={`${n} star${n > 1 ? 's' : ''}`} onMouseEnter={() => setHover(n)} onClick={() => setRating(n)}
+              className="rounded p-0.5 focus-ring"><Star className={cn('size-6', (hover || rating) >= n ? 'fill-warning text-warning' : 'text-subtle')} /></button>
+          ))}
+          <span className="ml-2 text-[12px] text-muted">{['', 'Very poor', 'Poor', 'Okay', 'Good', 'Excellent'][hover || rating]}</span>
+        </div>
+        <Textarea aria-label="Comment" rows={2} value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Anything we could have done better? (optional)" />
+        <div className="flex justify-end"><Button variant="primary" size="sm" disabled={!rating} loading={mut.isPending} onClick={() => mut.mutate(undefined)}>Submit rating</Button></div>
+      </CardBody>
+    </Card>
+  )
+}
+
+function Stars({ value }: { value: number }) {
+  return <span className="inline-flex" aria-label={`${value} out of 5`}>{[1, 2, 3, 4, 5].map((n) => <Star key={n} className={cn('size-4', n <= value ? 'fill-warning text-warning' : 'text-subtle')} />)}</span>
 }
 
 function ConversationsCard({ t }: { t: TicketDetail }) {
