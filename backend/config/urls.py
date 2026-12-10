@@ -95,6 +95,7 @@ api = [
     path("macros/<uuid:pk>/use", opsv.MacroUseView.as_view()),
     # webhooks
     path("webhooks", opsv.WebhookListView.as_view()),
+    path("webhooks/echo", opsv.WebhookEchoView.as_view()),
     path("webhooks/<uuid:pk>", opsv.WebhookDetailView.as_view()),
     path("webhooks/<uuid:pk>/test", opsv.WebhookTestView.as_view()),
     path("webhooks/deliveries/<uuid:pk>/retry", opsv.WebhookRetryView.as_view()),

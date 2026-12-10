@@ -244,3 +244,9 @@ def test_portal_token_hidden_from_agency(world, make_ticket):
                                              recipients=[{"email": "ops@sky.demo", "name": "Skyline"}])
     data = client_for(world["sky_user"]).get(f"/api/v1/conversations/{conv.id}").json()
     assert "portal_token" not in data["recipients"][0]
+
+
+def test_webhook_echo_receiver_accepts_posts(db):
+    from rest_framework.test import APIClient
+
+    assert APIClient().post("/api/v1/webhooks/echo", {"event": "ping"}, format="json").status_code == 204

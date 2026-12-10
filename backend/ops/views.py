@@ -276,6 +276,18 @@ class WebhookRetryView(APIView):
         return Response(_d_out(d))
 
 
+class WebhookEchoView(APIView):
+    """Demo receiver: accepts any webhook POST and returns 204, so deliveries can be shown
+    end to end without an external service (point an endpoint at /api/v1/webhooks/echo)."""
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    throttle_scope = "portal"
+
+    def post(self, request):
+        return Response(status=204)
+
+
 # ---------------------------------------------------------------- supplier / agency portal (no login)
 class PortalView(APIView):
     """Recipient-scoped thread view. The URL token is the credential; only external messages are shown."""
