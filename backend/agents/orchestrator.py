@@ -13,7 +13,7 @@ from directory.config_service import get_setting
 from tickets import sla
 from tickets.models import ClassificationStatus, IssueTheme, Ticket
 
-from . import classifier, context_agent, routing_agent, themes
+from . import classifier, context_agent, handoff, routing_agent, themes
 
 logger = logging.getLogger("opsdesk.orchestrator")
 
@@ -23,7 +23,7 @@ def _ai_log(ticket, agent, summary, metadata):
            actor_label=f"ai:{agent}", summary=summary, metadata=metadata, is_internal=True)
 
 
-def classify_ticket(ticket: Ticket, force: bool = False, fill_fields: list[str] | None = None) -> dict:
+def classify_ticket(ticket: Ticket, force: bool = False, fill_fields: list[str] | None = None, defer_handoff: bool = False) -> dict:
     history = {"open_same_intent": 0}
     result = classifier.classify(ticket.title, ticket.description, history, ticket_id=ticket.id, use_cache=not force)
     threshold = get_setting("automation")["ai_confidence_threshold"]
@@ -46,6 +46,12 @@ def classify_ticket(ticket: Ticket, force: bool = False, fill_fields: list[str] 
         msg = f"AI check: {result['intent']} ({result['confidence']:.0%}) " + ("agrees with the submitted intent" if agrees else f"differs from submitted {t.intent}")
     _ai_log(ticket, "classifier", msg,
             {**{k: result.get(k) for k in ("category", "intent", "priority", "confidence", "reasoning", "provider")}, "threshold": threshold, "needs_review": not confident})
+    result["handoff_needed"] = bool(fill_fields and not confident)
+    result["threshold"] = threshold
+    if result["handoff_needed"] and not defer_handoff:
+        # The AI could not classify: pass the ticket to a human by email instead of guessing.
+        t.refresh_from_db()
+        handoff.hand_off(t, result, threshold)
     return result
 
 
@@ -58,7 +64,7 @@ def process_new_ticket(ticket: Ticket, actor=None, classify_fields: list[str] | 
     try:
         out: dict = {}
         if classify_fields:
-            out["classification"] = classify_ticket(ticket, fill_fields=classify_fields)
+            out["classification"] = classify_ticket(ticket, fill_fields=classify_fields, defer_handoff=True)
             ticket.refresh_from_db()
         else:
             # Still record an advisory classification so agents can see AI agreement/disagreement
@@ -81,6 +87,11 @@ def process_new_ticket(ticket: Ticket, actor=None, classify_fields: list[str] | 
             out["routing"] = routing_result["recommended"]
         ticket.refresh_from_db()
         sla.recalculate(ticket)
+        cls = out["classification"]
+        if cls.get("handoff_needed"):
+            ticket.refresh_from_db()
+            sent = handoff.hand_off(ticket, cls, cls["threshold"])
+            out["handoff"] = sent.delivery_status if sent else None
         out["context"] = ctx["summary"]
         return out
     finally:

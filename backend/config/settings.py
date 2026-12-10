@@ -144,6 +144,21 @@ LLM_TIMEOUT_SECONDS = float(os.environ.get("LLM_TIMEOUT_SECONDS", "20"))
 LLM_MAX_RETRIES = int(os.environ.get("LLM_MAX_RETRIES", "2"))
 AI_CONFIDENCE_THRESHOLD = float(os.environ.get("AI_CONFIDENCE_THRESHOLD", "0.6"))
 
+# Outbound email (AI handoff alerts). Without EMAIL_HOST nothing leaves the server: each email is
+# stored as an EmailNotification with delivery_status=SIMULATED and logged to the console.
+EMAIL_HOST = os.environ.get("EMAIL_HOST", "")
+EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
+EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
+EMAIL_TIMEOUT = 10
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "OpsDesk <opsdesk-noreply@tbo.demo>")
+EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend" if EMAIL_HOST else "django.core.mail.backends.locmem.EmailBackend"
+# Where AI handoff emails go by default (the Operations Lead can change it in Settings).
+HANDOFF_EMAIL = os.environ.get("HANDOFF_EMAIL", "ops-triage@tbo.demo")
+# Public URL of the frontend, used for deep links in emails.
+FRONTEND_URL = os.environ.get("FRONTEND_URL", "https://opsdesk-alpha-rosy.vercel.app").rstrip("/")
+
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
