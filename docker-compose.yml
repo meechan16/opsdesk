@@ -1,0 +1,53 @@
+name: opsdesk
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: opsdesk
+      POSTGRES_USER: opsdesk
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-opsdesk}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U opsdesk"]
+      interval: 3s
+      retries: 20
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      retries: 20
+  backend: &backend
+    build: ./backend
+    image: opsdesk-backend:local
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgres://opsdesk:${POSTGRES_PASSWORD:-opsdesk}@db:5432/opsdesk
+      REDIS_URL: redis://redis:6379/0
+      CELERY_TASK_ALWAYS_EAGER: "false"
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    ports: ["8000:8000"]
+  worker:
+    <<: *backend
+    build: !reset null
+    pull_policy: never
+    depends_on: [backend]
+    command: celery -A config worker -l info --concurrency 2
+    ports: []
+  beat:
+    <<: *backend
+    build: !reset null
+    pull_policy: never
+    depends_on: [backend]
+    command: celery -A config beat -l info
+    ports: []
+  frontend:
+    build: ./frontend
+    depends_on: [backend]
+    ports: ["8080:80"]
+volumes:
+  pgdata:

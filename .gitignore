@@ -1,0 +1,12 @@
+.env
+backend/.venv/
+backend/staticfiles/
+__pycache__/
+*.pyc
+.pytest_cache/
+frontend/node_modules/
+frontend/dist/
+frontend/e2e-failure.png
+*.tsbuildinfo
+.vercel
+.env*
