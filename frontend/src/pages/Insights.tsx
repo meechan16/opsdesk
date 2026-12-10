@@ -2,11 +2,12 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { Lightbulb, Lock, Sparkles, Target, TrendingUp } from 'lucide-react'
+import { Download, Lightbulb, Lock, MessagesSquare, Sparkles, Star, Tags, Target, TrendingUp } from 'lucide-react'
+import { toast } from 'sonner'
 import { format, parseISO } from 'date-fns'
 import { api } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
-import type { Agency, DistRow, Finding, SeriesRow, Supplier } from '@/lib/types'
+import type { Agency, CSATSummary, DistRow, Finding, SeriesRow, Supplier, ThemeRow } from '@/lib/types'
 import { INTENTS, PRIORITIES, REGIONS, intentLabel } from '@/lib/constants'
 import { Card, CardBody, CardHeader } from '@/components/ui/card'
 import { Select } from '@/components/ui/input'
@@ -25,7 +26,7 @@ interface Overview {
   by_region: DistRow[]
   by_supplier: { id: string; name: string; count: number; open: number; refund_delay: number }[]
   series: SeriesRow[]
-  themes: { theme: string; count: number; open: number }[]
+  themes: ThemeRow[]
   region_sla: { region: string; count: number; sla_compliance: number | null; breached_open: number }[]
   findings: Finding[]
 }
@@ -45,7 +46,8 @@ export default function InsightsPage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Operations insights" description="Every metric is computed from ticket records; AI narrates findings but never invents numbers." />
+      <PageHeader title="Operations insights" description="Every metric is computed from ticket records; AI narrates findings but never invents numbers."
+        actions={<ExportAllButton />} />
       {!full && <div className="flex items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-[12.5px] text-muted"><Lock className="size-3.5" /> Limited view: metrics are scoped to tickets assigned to you. Organization-wide findings require a manager role.</div>}
       <Card>
         <div className="flex flex-wrap items-center gap-2 p-3">
@@ -171,11 +173,9 @@ export default function InsightsPage() {
             ) : <Skeleton className="col-span-2 h-44" />}
           </CardBody>
         </Card>
-        <Card>
-          <CardHeader title="Recurring complaint themes" subtitle="Extracted per ticket; open count in amber" />
-          <CardBody>{d ? (d.themes.length ? <BarList rows={d.themes.map((t) => ({ key: t.theme, label: t.theme, value: t.count, sub: t.open ? <span className="text-warning"> · {t.open} open</span> : null }))} color={C.violet} /> : <EmptyState title="No themes" />) : <Skeleton className="h-48" />}</CardBody>
-        </Card>
+        <ThemesCard themes={d?.themes} />
       </div>
+      <CSATCard filters={f} />
       {d && d.region_sla.length > 0 && (
         <Card>
           <CardHeader title="SLA performance by region" />
@@ -191,5 +191,96 @@ export default function InsightsPage() {
         </Card>
       )}
     </div>
+  )
+}
+
+function ExportAllButton() {
+  const [busy, setBusy] = useState(false)
+  return (
+    <Button size="sm" loading={busy} title="Every ticket, including archived ones. Streamed, no row limit." onClick={async () => {
+      setBusy(true)
+      try {
+        const r = await api.download('/tickets/export', { as: 'csv', include_archived: 'true' })
+        toast.success(`Exported ${r.rows.toLocaleString()} tickets`, { description: `${r.filename} · includes archived · no row cap` })
+      } catch (e) { toast.error((e as Error).message) } finally { setBusy(false) }
+    }}><Download /> Export all (CSV)</Button>
+  )
+}
+
+function ThemesCard({ themes }: { themes?: ThemeRow[] }) {
+  const [sort, setSort] = useState<'week' | 'period'>('week')
+  const [open, setOpen] = useState<string | null>(null)
+  const rows = themes ? [...themes].sort((a, b) => sort === 'week' ? b.this_week - a.this_week || b.count - a.count : b.count - a.count) : undefined
+  const max = Math.max(1, ...(rows ?? []).map((r) => (sort === 'week' ? r.this_week : r.count)))
+  return (
+    <Card>
+      <CardHeader title="Recurring themes" icon={<Tags />} subtitle="Mined from tickets, supplier/agency conversations and notes"
+        action={<div className="flex rounded-lg border border-border p-0.5 text-[11.5px]">{(['week', 'period'] as const).map((k) => <button key={k} type="button" aria-pressed={sort === k} onClick={() => setSort(k)} className={cn('rounded-md px-2 py-0.5', sort === k ? 'bg-surface-3 text-fg' : 'text-muted')}>{k === 'week' ? 'This week' : 'Period'}</button>)}</div>} />
+      <div className="divide-y divide-border/50">
+        {!rows && <Skeleton className="m-4 h-48" />}
+        {rows && rows.length === 0 && <EmptyState title="No themes yet" />}
+        {rows?.slice(0, 8).map((t) => {
+          const v = sort === 'week' ? t.this_week : t.count
+          const conv = t.sources.CONVERSATION ?? 0
+          return (
+            <div key={t.theme} className="px-4 py-2">
+              <button type="button" className="flex w-full items-center gap-2 text-left text-[12.5px]" onClick={() => setOpen(open === t.theme ? null : t.theme)} aria-expanded={open === t.theme}>
+                <span className="flex-1 truncate">{t.theme}</span>
+                {conv > 0 && <span className="inline-flex items-center gap-0.5 text-[10.5px] text-cyan" title="Found in conversations"><MessagesSquare className="size-3" />{conv}</span>}
+                {sort === 'period' && t.open > 0 && <span className="text-[11px] text-warning">{t.open} open</span>}
+                {sort === 'week' && <span className="text-[11px] text-subtle">{t.count} in period</span>}
+                <span className="w-8 text-right font-semibold tabular-nums">{v}</span>
+              </button>
+              <div className="mt-1 h-1 overflow-hidden rounded-full bg-surface-3/60"><div className="h-full rounded-full" style={{ width: `${(v / max) * 100}%`, background: C.violet }} /></div>
+              {open === t.theme && (
+                <ul className="mt-2 space-y-1" aria-label={`Sample tickets for ${t.theme}`}>
+                  {t.samples.map((x) => (
+                    <li key={x.id}><Link to={`/tickets/${x.id}`} className="flex items-center gap-2 text-[12px] hover:text-fg"><span className="mono text-accent">{x.ticket_number}</span><span className="truncate text-muted">{x.title}</span><span className="ml-auto shrink-0 text-[10.5px] text-subtle">{x.agency}{x.source !== 'TICKET' ? ` · from ${humanize(x.source)}` : ''}</span></Link></li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )
+        })}
+      </div>
+    </Card>
+  )
+}
+
+function CSATCard({ filters }: { filters: Record<string, string> }) {
+  const q = useQuery({ queryKey: ['csat', filters], queryFn: () => api.get<CSATSummary>('/insights/csat', filters) })
+  const d = q.data
+  const maxCount = Math.max(1, ...(d?.distribution ?? []).map((r) => r.count))
+  return (
+    <Card>
+      <CardHeader title="Customer satisfaction (CSAT)" icon={<Star className="text-warning" />} subtitle="Agencies rate each resolved ticket from 1 to 5" />
+      {q.isError ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : !d ? <Skeleton className="m-4 h-32" /> : d.responses === 0 ? <EmptyState title="No ratings in this period" /> : (
+        <CardBody className="grid gap-4 lg:grid-cols-[220px_1fr_1fr]">
+          <div className="space-y-2">
+            <Stat label="Average rating" value={`${d.average?.toFixed(2)} / 5`} tone={(d.average ?? 0) >= 4 ? 'success' : 'warning'} />
+            <div className="text-[12px] text-muted">{Math.round((d.satisfied_pct ?? 0) * 100)}% satisfied (4–5★) · {d.responses} ratings · {Math.round((d.response_rate ?? 0) * 100)}% response rate</div>
+          </div>
+          <div className="space-y-1.5" aria-label="Rating distribution">
+            {[...d.distribution].reverse().map((r) => (
+              <div key={r.rating} className="flex items-center gap-2 text-[12px]">
+                <span className="w-6 tabular-nums text-muted">{r.rating}★</span>
+                <div className="h-2 flex-1 overflow-hidden rounded-full bg-surface-3/60"><div className="h-full rounded-full" style={{ width: `${(r.count / maxCount) * 100}%`, background: r.rating >= 4 ? C.success : r.rating === 3 ? C.warning : C.danger }} /></div>
+                <span className="w-6 text-right tabular-nums">{r.count}</span>
+              </div>
+            ))}
+          </div>
+          <div>
+            <div className="label mb-1.5">Low scores to follow up</div>
+            {d.low_scores.length === 0 ? <p className="text-[12px] text-muted">None in this period.</p> : (
+              <ul className="space-y-1.5">
+                {d.low_scores.map((x) => (
+                  <li key={x.ticket_id} className="text-[12px]"><Link to={`/tickets/${x.ticket_id}`} className="flex items-center gap-2 hover:text-fg"><Badge tone="danger">{x.rating}★</Badge><span className="mono text-accent">{x.ticket_number}</span><span className="truncate text-muted">{x.comment || x.title}</span></Link></li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </CardBody>
+      )}
+    </Card>
   )
 }
