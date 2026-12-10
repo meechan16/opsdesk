@@ -8,6 +8,59 @@ OpsDesk gives travel-ops teams a single place for agency tickets, supplier conve
 
 ---
 
+## Feature checklist (TBO brief, Challenge 1)
+
+Status against every deliverable in the brief. ✅ = built and demoable.
+
+### Problems 1–6 and MVP features
+
+| Brief item | Status | Where to see it |
+|---|---|---|
+| **P1 · MVP-1 Context-rich tickets**: title, description, agency, TBOH, priority, category/intent, check-in/LCD | ✅ | New ticket dialog; `tickets/models.py` |
+| Link by TBOH, agency, intent (no third-party app) | ✅ | Ticket → **Related tickets**; click a TBOH for the **linked-case view** (`/tickets?tboh=…`, includes archived) |
+| Intent taxonomy: manual select + auto-suggest (documented) | ✅ | **Suggest with AI**; rules + optional LLM, see [Assumptions](#assumptions) |
+| Status flow New → Open → Pending → Escalated → Resolved → Closed | ✅ | `tickets/services.py` transition table |
+| Activity timeline (status, assignment, links, escalations) | ✅ | Ticket → Activity timeline |
+| **P2 · MVP-2 Routing**: assign / reassign / **unassign** | ✅ | Ticket actions: Assign, Reassign, **Unassign** (back to triage, reason on timeline) |
+| Beyond FIFO/LIFO: ≥2 of region, time, priority/ranking, availability | ✅ | Scores region, country, availability, expertise, priority fit, workload (weights in Settings) |
+| Views: triage, my queue, by region, by intent, linked-case | ✅ | Tickets tabs: **Triage (unassigned)**, **My queue**, **By region**; intent filter; linked-case view |
+| Why a ticket was routed | ✅ | Ticket → Routing card and timeline reasons |
+| **P3 · MVP-3 Side conversations** with explicit recipients | ✅ | Contact supplier; recipients owned by the conversation |
+| Recipients survive transfer / reassignment | ✅ | Demo step 5; seeded ticket already transferred (shift handover) with a live supplier thread |
+| Internal notes vs external replies | ✅ | Timeline composer and conversation composer; agencies/suppliers never see internal notes |
+| **P4 · MVP-4 Travel-aware SLA**: priority + check-in/LCD (+ optional region calendar) | ✅ | `tickets/sla.py`; **Regional calendar** in Settings raises urgency when a holiday falls before check-in |
+| At-risk / breached on the queue | ✅ | SLA column, **SLA risk** tab, SLA Monitor |
+| Escalate to Escalation Manager as a first-class action | ✅ | Escalate → manager queue (Escalations page), ownership changes, on timeline |
+| **P5 · MVP-5 Insight loop**: themes (refund delay, inventory sync, special request…) | ✅ | Themes mined from ticket text **and supplier/agency conversations and notes** (`agents/themes.py`) |
+| Insights view: top themes this week + sample tickets | ✅ | Insights → **Recurring themes** (This week / Period, expand for sample tickets) |
+| Optional: suggested link to product / bug | ✅ | Ticket → **Product / bug** field, suggested on technical and inventory-sync cases |
+| Stretch: AI assist over linked history | ✅ | Context brief and AI summary built from linked tickets, no manual stitching |
+| **P6 · MVP-6 Data**: persist (refresh never wipes) | ✅ | PostgreSQL via Docker Compose (the Vercel preview uses a per-instance demo DB, see Known limitations) |
+| Export / API not capped; how to scale | ✅ | **Export CSV** (streamed, no row cap), `GET /tickets/changes` feed, webhooks. See [docs/DATA_AND_SCALE.md](docs/DATA_AND_SCALE.md) |
+| Retention / archival stance | ✅ | CLOSED > 90 days archived daily, never deleted; **Archived** tab; Settings → Data retention |
+| **MVP-7 Roles & access**: requester, agent, escalation manager, lead; strict agency isolation | ✅ | Demo accounts below; other agencies' records return 404 |
+
+### Nice-to-have (stretch)
+
+| Stretch goal | Status | Where |
+|---|---|---|
+| Real-time dashboard sync (websocket or polling) | ✅ polling | Dashboard, SLA Monitor, portal auto-refresh |
+| Stronger auto-intent from conversation text | ✅ | Multilingual Smart search (EN, Hindi, Hinglish, ES, FR, DE, AR) + themes from conversations |
+| Supplier portal thread UX | ✅ | Per-recipient link (copy icon next to each recipient) → `/portal/<token>`: read the thread, reply, no account. Removing the recipient revokes the link |
+| Webhooks for ticket create / update | ✅ | Settings → Webhooks: signed `ticket.created` / `ticket.updated`, delivery log, retry, test ping, built-in echo receiver |
+| CSAT after resolve | ✅ | Agency sees **How did we do?** on resolved tickets; Insights → CSAT |
+| Macros / canned replies with intent-aware suggestions | ✅ | Ticket composer → **Insert macro** (intent matches first, placeholders filled, optional status change); manage in Settings |
+
+### Submission deliverables
+
+| Deliverable | Status |
+|---|---|
+| Runnable application | ✅ Docker Compose (below); hosted preview at https://opsdesk-alpha-rosy.vercel.app |
+| README: setup, demo accounts, checklist mapped to Problems 1–6 | ✅ this file |
+| 3–5 min demo script | ✅ [below](#five-minute-demo-script) |
+| Architecture diagram + cost/complexity contrast | ✅ [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
+| AI tools used | ✅ [below](#ai-tools-used) |
+
 ## Quick start (Docker)
 
 ```bash
@@ -97,14 +150,24 @@ All accounts use the password **`demo1234`**. The login page also has one-click 
 8. **Log in as Rahul** (lead) and open **Insights**.
    - **Scenario E:** Hotel Supplier Alpha refund delays are concentrated in the last two weeks, plus the agencies with repeat complaints.
    - **Agencies → any agency** shows the memory graph linking tickets, bookings, suppliers and conversations.
-9. *(Optional)* Log in as `ops@skylinetravels.demo`. The agency user sees only Skyline tickets, with internal notes hidden.
+   - **Recurring themes**: switch to *This week* and expand *Inventory / availability sync* to see sample tickets mined from supplier replies.
+   - Click **Export all (CSV)**: every ticket, archived included, streamed with no row cap (Scenario E, data).
+9. *(Optional)* Log in as `ops@skylinetravels.demo`. The agency user sees only Skyline tickets, with internal notes hidden, and can rate resolved tickets (CSAT).
+
+**Extra two minutes, if time allows**
+
+- Tickets → **By region** and **Archived** tabs; open a ticket and click **Unassign** to return it to triage.
+- Ticket composer → **Insert macro**: the suggestion matches the ticket's intent and fills in agency, TBOH and supplier.
+- Conversations → any supplier thread → the link icon next to a recipient opens their **supplier portal**; reply there and watch it land on the thread.
+- Settings (as Rahul) → **Webhooks** → *Use the built-in echo receiver* → Send test, then change a ticket and open **Deliveries**.
 
 The whole flow is automated in `frontend/e2e/demo-flow.mjs`.
 
 ## Tests
 
 ```bash
-cd backend && pytest                    # 22 tests: SLA, routing, RBAC, transitions, linking, conversations, AI fallback, E2E API workflow
+cd backend && pytest                    # 45 tests: SLA, routing, RBAC, transitions, linking, conversations, AI fallback, smart search,
+                                        # export, change feed, archival, webhooks, macros, CSAT, portal, E2E API workflow
 cd frontend && npm test                 # 9 vitest/RTL tests
 cd frontend && npm run typecheck
 # browser E2E of the demo (needs seeded backend + running frontend, and a Chrome/Chromium)
@@ -129,6 +192,10 @@ Set these in `.env`. Every value is optional.
 | `LLM_TIMEOUT_SECONDS`, `LLM_MAX_RETRIES` | 20, 2 | |
 | `AI_CONFIDENCE_THRESHOLD` | 0.6 | Below this, AI suggestions are flagged for review |
 | `DEMO_MODE` | `true` | Enables demo-login buttons |
+| `ARCHIVE_AFTER_DAYS` | 90 | Default retention window (the Lead can change it in Settings) |
+| `WEBHOOKS_ALLOW_PRIVATE` | `false` | Allow webhook targets on private/loopback addresses (local testing only) |
+| `WEBHOOK_TIMEOUT_SECONDS` | 4 | Per-delivery timeout |
+| `THROTTLE_PORTAL` | `30/min` | Rate limit for the token-link portal and echo receiver |
 
 The LLM key is read only on the server. The frontend never sees it.
 
@@ -146,7 +213,8 @@ backend/   Django 5 + DRF modular monolith (business logic in services.py, thin 
   agents/         classifier, context, routing, supplier-draft, insights agents + orchestrator,
                   LLM client with JSON mode, retries and rule fallback; AIExecution log
   analytics/      dashboard + insights metrics (cached, invalidated on activity)
-  audit/          append-only ActivityLog for every state change
+  ops/            uncapped export + change feed, archival job, webhooks, macros, CSAT, supplier portal
+  audit/          append-only ActivityLog for every state change (also the webhook hook point)
 ```
 
 Key rules the code enforces:
@@ -160,8 +228,33 @@ Key rules the code enforces:
 
 API conventions: everything is under `/api/v1/` with token auth. Errors use the envelope `{"error": {"code", "message", "fields"}}`. Lists are paginated, and login and AI endpoints are rate-limited.
 
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the system diagram and the cost/complexity
+contrast, and [docs/DATA_AND_SCALE.md](docs/DATA_AND_SCALE.md) for export, sync, retention and scaling.
+
+## Assumptions
+
+Stated as the brief asks:
+
+- **Demo login, not a real IdP.** Token auth with seeded demo users (password `demo1234`). Production would use TBO's SSO (OIDC/SAML); roles map 1:1.
+- **Single-tenant TBO organization.** Agencies are isolated by `agency_id` on every query; multi-tenant is out of scope.
+- **Simulated agent availability and regional calendars.** Availability is a field on each user (Available / Busy / Away / Offline) that the Team page edits; holidays are configured per region in Settings.
+- **Intent model = rules first, optional lightweight LLM.** A keyword/phrase rule classifier with confidence scores runs by default; set `LLM_API_KEY` for an OpenAI-compatible model with JSON output. Low-confidence results are flagged for human review and AI never overwrites a field a human set. Smart search uses a local multilingual concept lexicon + BM25.
+- **Supplier email is simulated.** `MockSupplierGateway` records "delivered (simulated)"; suppliers reply through their portal link or staff log replies manually.
+- **SLA targets and thresholds are proposed demo defaults**, not TBO commitments; they are editable data.
+
+## AI tools used
+
+- **Claude (Anthropic), via Claude Code and claude.ai projects**: architecture, backend and frontend code, tests, seed data, documentation, the brief audit, and the demo-video scripts.
+- **Kokoro TTS (open-weight, Apache-2.0)**: voice-over for the demo video.
+- **In the product**: rule-based agents by default; any OpenAI-compatible model (default `gpt-4o-mini`) when `LLM_API_KEY` is set.
+
+*(Team: add any other assistants you used, and what for.)*
+
 ## Known limitations
 
 - Supplier and agency email is simulated (`MockSupplierGateway`). Nothing is sent. Inbound replies can be logged manually.
 - There is no real TBO system integration. Booking data comes from ticket fields only.
 - Rule-based fallback agents cover the seeded intents well. Free-form edge cases are better with an LLM key.
+- Realtime is polling, not websockets. The change feed and webhooks are the integration path.
+- No time-of-day shift windows in routing yet (availability, region, expertise, priority and workload are scored).
+- The Vercel preview has no persistent database: each serverless instance starts from the same pre-seeded SQLite file, so edits do not persist there. Use Docker Compose (Postgres) for the full experience, or set `DATABASE_URL`.
