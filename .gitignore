@@ -10,3 +10,4 @@ frontend/e2e-failure.png
 *.tsbuildinfo
 .vercel
 .env*
+!.env.example
