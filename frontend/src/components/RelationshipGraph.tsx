@@ -6,9 +6,9 @@ export interface GNode { id: string; type: 'agency' | 'tboh' | 'ticket' | 'suppl
 export interface GEdge { source: string; target: string; kind?: string }
 
 const COLS: GNode['type'][] = ['agency', 'tboh', 'ticket', 'supplier', 'conversation']
-const COLOR: Record<GNode['type'], string> = { agency: '#4F8CFF', tboh: '#36C8D5', ticket: '#9AAAC0', supplier: '#F5B942', conversation: '#9B7CFF' }
+const COLOR: Record<GNode['type'], string> = { agency: '#2D7FE0', tboh: '#14A3B4', ticket: '#9AA5B4', supplier: '#F29A1F', conversation: '#7C5CE0' }
 const TITLE: Record<GNode['type'], string> = { agency: 'Agency', tboh: 'TBOH', ticket: 'Tickets', supplier: 'Suppliers', conversation: 'Conversations' }
-const STATUS_COLOR: Record<string, string> = { NEW: '#36C8D5', OPEN: '#4F8CFF', PENDING: '#9AAAC0', ESCALATED: '#9B7CFF', RESOLVED: '#35C48D', CLOSED: '#6B7C95' }
+const STATUS_COLOR: Record<string, string> = { NEW: '#14A3B4', OPEN: '#2D7FE0', PENDING: '#9AA5B4', ESCALATED: '#7C5CE0', RESOLVED: '#1E9E63', CLOSED: '#8A94A3' }
 
 /** Layered relationship explorer: Agency → TBOH → Tickets → Suppliers → Conversations. Hover to trace connections. */
 export function RelationshipGraph({ nodes, edges }: { nodes: GNode[]; edges: GEdge[] }) {
@@ -51,7 +51,7 @@ export function RelationshipGraph({ nodes, edges }: { nodes: GNode[]; edges: GEd
   return (
     <div className="overflow-x-auto">
       <svg viewBox={`0 0 ${W} ${layout.H + 20}`} className="min-w-[880px]" role="img" aria-label="Agency relationship graph">
-        {COLS.map((c, i) => <text key={c} x={colX(i)} y={14} fill="#6B7C95" fontSize={10.5} fontWeight={600} letterSpacing="0.06em">{TITLE[c].toUpperCase()}</text>)}
+        {COLS.map((c, i) => <text key={c} x={colX(i)} y={14} fill="#8A94A3" fontSize={10.5} fontWeight={600} letterSpacing="0.06em">{TITLE[c].toUpperCase()}</text>)}
         <g transform="translate(0,16)">
           {edges.map((e, i) => {
             const a = layout.pos[e.source]; const b = layout.pos[e.target]
@@ -59,7 +59,7 @@ export function RelationshipGraph({ nodes, edges }: { nodes: GNode[]; edges: GEd
             const active = connected ? connected.has(e.source) && connected.has(e.target) : false
             const mx = (a.x + b.x) / 2
             return <path key={i} d={`M${a.x + 6},${a.y} C${mx},${a.y} ${mx},${b.y} ${b.x - 6},${b.y}`} fill="none"
-              stroke={e.kind === 'link' ? '#9B7CFF' : active ? '#4F8CFF' : '#28364B'} strokeDasharray={e.kind === 'link' ? '3 3' : undefined}
+              stroke={e.kind === 'link' ? '#7C5CE0' : active ? '#2D7FE0' : '#DCE3EC'} strokeDasharray={e.kind === 'link' ? '3 3' : undefined}
               strokeWidth={active ? 1.6 : 1} opacity={connected && !active ? 0.25 : 1} />
           })}
           {nodes.map((n) => {
@@ -70,8 +70,8 @@ export function RelationshipGraph({ nodes, edges }: { nodes: GNode[]; edges: GEd
               <g key={n.id} transform={`translate(${p.x},${p.y})`} opacity={dim ? 0.3 : 1} className={cn((n.type === 'ticket' || n.type === 'conversation') && 'cursor-pointer')}
                 onMouseEnter={() => setHover(n.id)} onMouseLeave={() => setHover(null)}
                 onClick={() => n.type === 'ticket' ? nav(`/tickets/${n.ref}`) : n.type === 'conversation' ? nav(`/conversations/${n.ref}`) : undefined}>
-                <circle r={n.type === 'agency' ? 7 : 5} fill={color} stroke="#0B1020" strokeWidth={2} />
-                <text x={10} y={4} fill={hover === n.id ? '#F4F7FC' : '#C9D3E2'} fontSize={11.5} fontFamily={n.type === 'ticket' || n.type === 'tboh' ? 'JetBrains Mono Variable, monospace' : undefined}>
+                <circle r={n.type === 'agency' ? 7 : 5} fill={color} stroke="#FFFFFF" strokeWidth={2} />
+                <text x={10} y={4} fill={hover === n.id ? '#1F2430' : '#4A5363'} fontSize={11.5} fontFamily={n.type === 'ticket' || n.type === 'tboh' ? 'JetBrains Mono Variable, monospace' : undefined}>
                   {n.label.length > 26 ? n.label.slice(0, 25) + '…' : n.label}
                 </text>
                 <title>{n.title ?? n.label}{n.status ? ` · ${n.status}` : ''}</title>

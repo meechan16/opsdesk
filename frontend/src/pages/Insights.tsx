@@ -109,7 +109,7 @@ export default function InsightsPage() {
                   <CartesianGrid vertical={false} stroke={C.grid} />
                   <XAxis dataKey="date" tickFormatter={dayLabel} {...axisProps} minTickGap={24} />
                   <YAxis {...axisProps} width={24} allowDecimals={false} />
-                  <Tooltip content={<ChartTooltip />} cursor={{ fill: 'rgba(255,255,255,0.03)' }} />
+                  <Tooltip content={<ChartTooltip />} cursor={{ fill: 'rgba(45,127,224,0.06)' }} />
                   <Bar dataKey="created" name="Created" stackId="a" fill={C.accent} />
                   <Bar dataKey="resolved" name="Resolved" fill={C.success} radius={[3, 3, 0, 0]} />
                 </BarChart>
@@ -147,7 +147,7 @@ export default function InsightsPage() {
                 <BarChart data={d.by_supplier} layout="vertical" margin={{ left: 10 }}>
                   <XAxis type="number" hide allowDecimals={false} />
                   <YAxis type="category" dataKey="name" {...axisProps} width={170} />
-                  <Tooltip content={<ChartTooltip />} cursor={{ fill: 'rgba(255,255,255,0.03)' }} />
+                  <Tooltip content={<ChartTooltip />} cursor={{ fill: 'rgba(45,127,224,0.06)' }} />
                   <Bar dataKey="refund_delay" name="Refund delay" stackId="s" fill={C.danger} barSize={14} />
                   <Bar dataKey="count" name="All tickets" fill={C.accent} fillOpacity={0.45} barSize={14} radius={[0, 4, 4, 0]} />
                 </BarChart>

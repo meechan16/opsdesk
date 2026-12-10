@@ -18,7 +18,7 @@ export function SkeletonRows({ rows = 6, className }: { rows?: number; className
 export function EmptyState({ icon, title, description, action, className }: { icon?: ReactNode; title: string; description?: ReactNode; action?: ReactNode; className?: string }) {
   return (
     <div className={cn('flex flex-col items-center justify-center px-6 py-12 text-center', className)}>
-      <div className="mb-3 grid size-10 place-items-center rounded-xl border border-border bg-surface-2 text-muted [&_svg]:size-5">{icon ?? <Inbox />}</div>
+      <div className="mb-3 grid size-10 place-items-center rounded-2xl border border-border bg-surface-2 text-accent [&_svg]:size-5">{icon ?? <Inbox />}</div>
       <p className="text-[13px] font-medium">{title}</p>
       {description && <p className="mt-1 max-w-sm text-[12.5px] text-muted">{description}</p>}
       {action && <div className="mt-4">{action}</div>}
@@ -42,7 +42,7 @@ export function PageHeader({ title, description, actions }: { title: ReactNode; 
   return (
     <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 className="text-[19px] font-semibold tracking-tight">{title}</h1>
+        <h1 className="brand-dot text-[24px] font-bold tracking-tight text-heading">{title}</h1>
         {description && <p className="mt-1 text-[13px] text-muted">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -58,7 +58,7 @@ export function Stat({ label, value, hint, tone, icon }: { label: string; value:
         <span className="label">{label}</span>
         {icon && <span className={cn('text-subtle [&_svg]:size-4', tone && color[tone])}>{icon}</span>}
       </div>
-      <div className={cn('mt-2 text-[26px] font-semibold tabular-nums tracking-tight', tone && color[tone])}>{value}</div>
+      <div className={cn('mt-2 text-[28px] font-bold tabular-nums tracking-tight text-heading', tone && color[tone])}>{value}</div>
       {hint && <div className="mt-0.5 text-[12px] text-muted">{hint}</div>}
     </div>
   )
@@ -68,8 +68,8 @@ export function Avatar({ name, size = 'md', className }: { name?: string | null;
   const initials = (name ?? '?').split(' ').map((p) => p[0]).slice(0, 2).join('').toUpperCase()
   const hue = [...(name ?? '')].reduce((a, c) => a + c.charCodeAt(0), 0) % 360
   return (
-    <span className={cn('inline-grid shrink-0 place-items-center rounded-full font-semibold text-white/90', size === 'sm' ? 'size-5 text-[9px]' : 'size-7 text-[11px]', className)}
-      style={{ background: `linear-gradient(135deg, hsl(${hue} 55% 42%), hsl(${(hue + 40) % 360} 55% 32%))` }} title={name ?? ''}>
+    <span className={cn('inline-grid shrink-0 place-items-center rounded-full font-semibold text-white', size === 'sm' ? 'size-5 text-[9px]' : 'size-7 text-[11px]', className)}
+      style={{ background: `linear-gradient(135deg, hsl(${hue} 60% 52%), hsl(${(hue + 40) % 360} 60% 42%))` }} title={name ?? ''}>
       {initials}
     </span>
   )
@@ -77,12 +77,12 @@ export function Avatar({ name, size = 'md', className }: { name?: string | null;
 
 export function Tabs<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: { value: T; label: ReactNode; count?: number }[] }) {
   return (
-    <div className="inline-flex rounded-lg border border-border bg-bg/50 p-0.5" role="tablist">
+    <div className="inline-flex rounded-full border border-border bg-white p-1" role="tablist">
       {items.map((i) => (
         <button key={i.value} role="tab" aria-selected={value === i.value} onClick={() => onChange(i.value)}
-          className={cn('focus-ring flex h-7 items-center gap-1.5 rounded-md px-3 text-[12.5px] font-medium transition-colors', value === i.value ? 'bg-surface-3 text-fg shadow-sm' : 'text-muted hover:text-fg')}>
+          className={cn('focus-ring flex h-7 items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-medium transition-colors', value === i.value ? 'bg-accent text-white shadow-[0_4px_12px_-6px_rgba(45,127,224,0.8)]' : 'text-muted hover:text-accent')}>
           {i.label}
-          {i.count !== undefined && <span className="rounded bg-bg/60 px-1 text-[10.5px] tabular-nums text-muted">{i.count}</span>}
+          {i.count !== undefined && <span className={cn('rounded-full px-1.5 text-[10.5px] tabular-nums', value === i.value ? 'bg-white/25 text-white' : 'bg-surface-2 text-muted')}>{i.count}</span>}
         </button>
       ))}
     </div>

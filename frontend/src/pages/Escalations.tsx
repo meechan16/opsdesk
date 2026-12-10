@@ -98,7 +98,7 @@ function ResolveEscalationDialog({ esc, onClose }: { esc: Escalation | null; onC
         <div className="grid gap-1.5">
           {([['resolve', 'Resolve the ticket too'], ['return', `Return ticket to ${esc?.previous_owner?.name ?? 'previous owner'} (status OPEN)`], ['keep', 'De-escalate, keep ownership with me (status OPEN)']] as const).map(([v, l]) => (
             <label key={v} className="flex cursor-pointer items-center gap-2 rounded-lg border border-border px-3 py-2 text-[12.5px] has-[:checked]:border-accent/50 has-[:checked]:bg-accent/5">
-              <input type="radio" name="outcome" className="accent-[#4F8CFF]" checked={outcome === v} onChange={() => setOutcome(v)} />{l}
+              <input type="radio" name="outcome" className="accent-[#2D7FE0]" checked={outcome === v} onChange={() => setOutcome(v)} />{l}
             </label>
           ))}
         </div>

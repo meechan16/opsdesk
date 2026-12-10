@@ -153,7 +153,7 @@ function NewWebhookDialog({ open, onOpenChange, events }: { open: boolean; onOpe
             <Input id="wh-u" type="url" value={v.url} onChange={(e) => setV({ ...v, url: e.target.value })} placeholder="https://hooks.example.com/opsdesk" /></Field>
           <Field label="Events (none = all)">
             <div className="flex gap-3 text-[12.5px]">{events.map((x) => (
-              <label key={x} className="flex items-center gap-1.5"><input type="checkbox" className="accent-[#4F8CFF]" checked={v.events.includes(x)} onChange={(e) => setV({ ...v, events: e.target.checked ? [...v.events, x] : v.events.filter((y) => y !== x) })} /><span className="mono">{x}</span></label>
+              <label key={x} className="flex items-center gap-1.5"><input type="checkbox" className="accent-[#2D7FE0]" checked={v.events.includes(x)} onChange={(e) => setV({ ...v, events: e.target.checked ? [...v.events, x] : v.events.filter((y) => y !== x) })} /><span className="mono">{x}</span></label>
             ))}</div>
           </Field>
         </div>

@@ -23,7 +23,7 @@ interface QueueHealth { agents: { id: string; name: string; role: string; region
 
 const ACTION_STYLE: Record<string, string> = {
   ticket_created: 'bg-cyan', ticket_assigned: 'bg-accent', ticket_reassigned: 'bg-accent', priority_changed: 'bg-warning',
-  conversation_created: 'bg-[#9b7cff]', escalation_triggered: 'bg-danger', ticket_resolved: 'bg-success', escalation_resolved: 'bg-success', status_changed: 'bg-subtle', message_sent: 'bg-[#9b7cff]',
+  conversation_created: 'bg-violet', escalation_triggered: 'bg-danger', ticket_resolved: 'bg-success', escalation_resolved: 'bg-success', status_changed: 'bg-subtle', message_sent: 'bg-violet',
 }
 
 const dayLabel = (d: string) => format(parseISO(d), 'dd MMM')
@@ -75,7 +75,7 @@ function OpsDashboard() {
                       <CartesianGrid vertical={false} stroke={C.grid} />
                       <XAxis dataKey="date" tickFormatter={dayLabel} {...axisProps} interval={3} />
                       <YAxis {...axisProps} width={24} allowDecimals={false} />
-                      <Tooltip content={<ChartTooltip />} cursor={{ fill: 'rgba(255,255,255,0.03)' }} />
+                      <Tooltip content={<ChartTooltip />} cursor={{ fill: 'rgba(45,127,224,0.06)' }} />
                       <Bar dataKey="created" name="Created" fill={C.accent} radius={[3, 3, 0, 0]} />
                       <Bar dataKey="resolved" name="Resolved" fill={C.success} radius={[3, 3, 0, 0]} />
                     </BarChart>
@@ -112,7 +112,7 @@ function OpsDashboard() {
                     <BarChart data={['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'].map((p) => ({ p: humanize(p), key: p, count: ov.data!.by_priority.find((d) => d.key === p)?.count ?? 0 }))} layout="vertical" margin={{ left: 8 }}>
                       <XAxis type="number" hide allowDecimals={false} />
                       <YAxis type="category" dataKey="p" {...axisProps} width={56} />
-                      <Tooltip content={<ChartTooltip />} cursor={{ fill: 'rgba(255,255,255,0.03)' }} />
+                      <Tooltip content={<ChartTooltip />} cursor={{ fill: 'rgba(45,127,224,0.06)' }} />
                       <Bar dataKey="count" name="Open" radius={[0, 4, 4, 0]} barSize={14}>
                         {['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'].map((p) => <Cell key={p} fill={PRIORITY_COLOR[p]} />)}
                       </Bar>

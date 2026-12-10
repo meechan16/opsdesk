@@ -24,7 +24,7 @@ createRoot(document.getElementById('root')!).render(
       <BrowserRouter>
         <AuthProvider>
           <App />
-          <Toaster theme="dark" position="bottom-right" toastOptions={{ style: { background: '#1C2940', border: '1px solid #28364B', color: '#F4F7FC', fontSize: 13 } }} />
+          <Toaster theme="light" position="bottom-right" toastOptions={{ style: { background: '#FFFFFF', border: '1px solid #DCE3EC', color: '#1F2430', fontSize: 13, borderRadius: 14, boxShadow: '0 12px 30px -12px rgba(16,24,40,0.25)' } }} />
         </AuthProvider>
       </BrowserRouter>
     </QueryClientProvider>
