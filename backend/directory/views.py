@@ -185,6 +185,8 @@ class SettingsView(APIView):
             "ai": {"provider": "openai-compatible" if dj.LLM_API_KEY else "local-rules (no LLM_API_KEY configured)",
                    "model": dj.LLM_MODEL if dj.LLM_API_KEY else "keyword-v1 / template-v1", "configured": bool(dj.LLM_API_KEY)},
             "gateway": {"supplier_messaging": "mock (simulated delivery)", "real": False},
+            "email": {"backend": "smtp" if dj.EMAIL_HOST else "simulated (no EMAIL_HOST configured)", "real": bool(dj.EMAIL_HOST),
+                      "handoff_default": dj.HANDOFF_EMAIL},
         })
 
     def put(self, request):

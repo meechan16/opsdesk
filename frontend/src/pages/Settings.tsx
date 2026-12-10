@@ -13,9 +13,9 @@ import { ErrorState, PageHeader, SkeletonRows } from '@/components/ui/misc'
 import { fmtDateTime, humanize } from '@/lib/utils'
 import { REGIONS } from '@/lib/constants'
 
-type Settings = { sla_policy: Record<string, { response: number; resolution: number }>; urgency_thresholds: Record<string, number>; routing_weights: Record<string, number>; automation: { auto_assign_on_create: boolean; ai_confidence_threshold: number }; retention: { archive_after_days: number }; regional_calendar: { enabled: boolean; holidays: Record<string, string[]> } }
+type Settings = { sla_policy: Record<string, { response: number; resolution: number }>; urgency_thresholds: Record<string, number>; routing_weights: Record<string, number>; automation: { auto_assign_on_create: boolean; ai_confidence_threshold: number; handoff_email_enabled: boolean; handoff_email: string }; retention: { archive_after_days: number }; regional_calendar: { enabled: boolean; holidays: Record<string, string[]> } }
 interface ArchivalStats { archive_after_days: number; eligible_now: number; archived: number; live: number; policy: string }
-interface Resp { settings: Settings; ai: { provider: string; model: string; configured: boolean }; gateway: { supplier_messaging: string; real: boolean } }
+interface Resp { settings: Settings; ai: { provider: string; model: string; configured: boolean }; gateway: { supplier_messaging: string; real: boolean }; email?: { backend: string; real: boolean; handoff_default: string } }
 interface Exec { id: string; agent_name: string; provider: string; model_name: string; status: string; confidence: number | null; execution_time_ms: number; created_at: string; error: string }
 
 export default function SettingsPage() {
@@ -84,6 +84,9 @@ export default function SettingsPage() {
             <div className="flex items-center justify-between"><span className="flex items-center gap-1 text-muted"><Mail className="size-3.5" /> Supplier messaging</span><Badge tone="warning">{q.data!.gateway.supplier_messaging}</Badge></div>
             <label className="flex items-center justify-between"><span className="text-muted">Auto-assign on ticket creation</span><input type="checkbox" className="accent-[#2D7FE0]" disabled={!lead} checked={s.automation.auto_assign_on_create} onChange={(e) => setS({ ...s, automation: { ...s.automation, auto_assign_on_create: e.target.checked } })} /></label>
             <label className="flex items-center justify-between gap-3"><span className="text-muted">AI confidence threshold (below → manual review)</span><Input className="w-24" type="number" step="0.05" min={0} max={1} disabled={!lead} value={s.automation.ai_confidence_threshold} onChange={(e) => setS({ ...s, automation: { ...s.automation, ai_confidence_threshold: num(e.target.value) } })} /></label>
+            <label className="flex items-center justify-between"><span className="text-muted">Below threshold → email a human (handoff)</span><input type="checkbox" className="accent-[#2D7FE0]" disabled={!lead} checked={s.automation.handoff_email_enabled ?? true} onChange={(e) => setS({ ...s, automation: { ...s.automation, handoff_email_enabled: e.target.checked } })} /></label>
+            <label className="flex items-center justify-between gap-3"><span className="text-muted">Handoff email address</span><Input className="w-56" type="email" disabled={!lead} placeholder={q.data!.email?.handoff_default ?? 'ops-triage@tbo.demo'} value={s.automation.handoff_email ?? ''} onChange={(e) => setS({ ...s, automation: { ...s.automation, handoff_email: e.target.value } })} /></label>
+            {q.data!.email && <div className="flex items-center justify-between"><span className="flex items-center gap-1 text-muted"><Mail className="size-3.5" /> Email delivery</span><Badge tone={q.data!.email.real ? 'success' : 'warning'}>{q.data!.email.backend}</Badge></div>}
           </CardBody>
         </Card>
         <Card>

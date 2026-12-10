@@ -45,6 +45,9 @@ DEFAULTS: dict[str, dict] = {
     "automation": {
         "auto_assign_on_create": True,
         "ai_confidence_threshold": 0.6,
+        # Below the threshold the AI hands the ticket to a human by email (and flags it for review).
+        "handoff_email_enabled": True,
+        "handoff_email": "",  # empty => HANDOFF_EMAIL env (default ops-triage@tbo.demo)
     },
 }
 

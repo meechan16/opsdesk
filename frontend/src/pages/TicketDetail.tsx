@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  AlertTriangle, Archive, ArrowLeft, Bot, Bug, CalendarClock, CheckCircle2, ChevronRight, Clock, ExternalLink, GitBranch, Link2, Lock, MessageSquare, MessagesSquare, Route, Send,
+  AlertTriangle, Archive, ArrowLeft, BookOpenCheck, Bot, Bug, CircleDollarSign, Mail, CalendarClock, CheckCircle2, ChevronRight, Clock, ExternalLink, GitBranch, Link2, Lock, MessageSquare, MessagesSquare, Route, Send,
   ShieldAlert, Sparkles, Star, Tags, Timer, UserCheck, UserMinus, Users, Wand2,
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -18,6 +18,9 @@ import { Field, Input, Select, Textarea } from '@/components/ui/input'
 import { Avatar, EmptyState, ErrorState, Skeleton, SkeletonRows, Tabs } from '@/components/ui/misc'
 import { IntentBadge, PriorityBadge, SLABadge, StatusBadge, UrgencyBadge, AvailabilityDot } from '@/components/badges'
 import { NewConversationDialog } from '@/components/SupplierConversationDialog'
+import { HandoffBanner } from '@/components/assist/HandoffBanner'
+import { RefundWorkflowCard } from '@/components/assist/RefundWorkflowCard'
+import { INSERT_REPLY_EVENT, SuggestedAnswerCard } from '@/components/assist/SuggestedAnswerCard'
 import { cn, fmtDateTime, fmtHours, fmtRelative, hoursUntil, humanize } from '@/lib/utils'
 
 export default function TicketDetailPage() {
@@ -61,6 +64,7 @@ export default function TicketDetailPage() {
       <div className={cn('grid gap-4', staff ? 'xl:grid-cols-[300px_minmax(0,1fr)_370px] lg:grid-cols-[300px_minmax(0,1fr)]' : 'lg:grid-cols-[300px_minmax(0,1fr)]')}>
         <InfoColumn t={t} />
         <div className="min-w-0 space-y-4">
+          {staff && <HandoffBanner t={t} />}
           {staff && (t.context_summary || t.ai_summary) && (
             <Card className="border-cyan/20 bg-gradient-to-br from-cyan/[0.06] to-transparent">
               <CardBody className="space-y-1.5">
@@ -69,6 +73,7 @@ export default function TicketDetailPage() {
               </CardBody>
             </Card>
           )}
+          {staff && <RefundWorkflowCard t={t} />}
           <CSATCard t={t} />
           <ConversationsCard t={t} />
           <TimelineCard t={t} />
@@ -330,13 +335,19 @@ const EVENT_ICON: Record<string, React.ReactNode> = {
   escalation_resolved: <CheckCircle2 />, escalation_acknowledged: <ShieldAlert />, internal_note: <Lock />, external_message: <MessageSquare />,
   conversation_created: <MessagesSquare />, message_sent: <Send />, message_received: <MessageSquare />, priority_changed: <AlertTriangle />, ticket_linked: <Link2 />,
   recipient_added: <Users />, recipient_removed: <Users />, routing_no_candidate: <AlertTriangle />, ticket_unassigned: <UserMinus />,
-  csat_submitted: <Star />, macro_used: <Wand2 />,
+  csat_submitted: <Star />, macro_used: <Wand2 />, ai_handoff: <Mail />, ai_rag_answer: <BookOpenCheck />,
+  refund_started: <CircleDollarSign />, refund_policy_checked: <CircleDollarSign />, refund_cancellation_requested: <Send />,
+  refund_supplier_confirmed: <CheckCircle2 />, refund_status_updated: <CircleDollarSign />, refund_agency_notified: <MessageSquare />,
 }
 const EVENT_TONE: Record<string, string> = {
   ai_classifier: 'text-cyan border-cyan/30 bg-cyan/10', ai_context: 'text-cyan border-cyan/30 bg-cyan/10', escalation_triggered: 'text-violet border-violet/30 bg-violet/10',
   ticket_resolved: 'text-success border-success/30 bg-success/10', escalation_resolved: 'text-success border-success/30 bg-success/10', internal_note: 'text-warning border-warning/30 bg-warning/10',
   priority_changed: 'text-warning border-warning/30 bg-warning/10', routing_no_candidate: 'text-danger border-danger/30 bg-danger/10',
   ticket_unassigned: 'text-warning border-warning/30 bg-warning/10', csat_submitted: 'text-success border-success/30 bg-success/10',
+  ai_handoff: 'text-orange border-orange/30 bg-orange/10', ai_rag_answer: 'text-cyan border-cyan/30 bg-cyan/10',
+  refund_started: 'text-accent border-accent/30 bg-accent/10', refund_policy_checked: 'text-accent border-accent/30 bg-accent/10',
+  refund_cancellation_requested: 'text-accent border-accent/30 bg-accent/10', refund_supplier_confirmed: 'text-success border-success/30 bg-success/10',
+  refund_status_updated: 'text-success border-success/30 bg-success/10', refund_agency_notified: 'text-success border-success/30 bg-success/10',
 }
 
 function TimelineCard({ t }: { t: TicketDetail }) {
@@ -367,6 +378,15 @@ function TimelineCard({ t }: { t: TicketDetail }) {
       toast.error((e as Error).message)
     }
   }
+  useEffect(() => {
+    const onInsert = (e: Event) => {
+      const d = (e as CustomEvent<{ text: string; visibility: typeof mode }>).detail
+      setText(d.text)
+      setMode(staff ? d.visibility : 'EXTERNAL_MESSAGE')
+    }
+    window.addEventListener(INSERT_REPLY_EVENT, onInsert)
+    return () => window.removeEventListener(INSERT_REPLY_EVENT, onInsert)
+  }, [staff])
   const items = (q.data ?? []).filter((i) => filter === 'all' || (filter === 'notes' ? i.kind === 'note' : i.kind === 'event'))
   return (
     <Card>
@@ -507,6 +527,7 @@ function IntelligencePanel({ t }: { t: TicketDetail }) {
   const d = intel.data
   return (
     <div className="space-y-4">
+      <SuggestedAnswerCard t={t} />
       <Card>
         <CardHeader title="Related tickets" icon={<Link2 />} subtitle={related.data ? `${related.data.filter((r) => r.relationship_type === 'SAME_TBOH').length} share ${t.tboh}` : undefined} action={<Button size="sm" variant="ghost" onClick={() => setLinkOpen(true)}>Link</Button>} />
         <div className="max-h-[300px] divide-y divide-border/50 overflow-y-auto" data-testid="related-tickets">

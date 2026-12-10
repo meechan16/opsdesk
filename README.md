@@ -51,6 +51,14 @@ Status against every deliverable in the brief. ✅ = built and demoable.
 | CSAT after resolve | ✅ | Agency sees **How did we do?** on resolved tickets; Insights → CSAT |
 | Macros / canned replies with intent-aware suggestions | ✅ | Ticket composer → **Insert macro** (intent matches first, placeholders filled, optional status change); manage in Settings |
 
+### Mentor feedback (post-booking support for TBO's CSX team)
+
+| Mentor ask | Status | Where |
+|---|---|---|
+| AI can't classify → hand off to a human by **email** | ✅ | Below the confidence threshold the ticket is flagged **and** emailed to the triage address (Settings → AI & automation). Ticket shows an orange **"AI handed this ticket to a human"** banner with the email, a *Send again* button, and an `ai_handoff` timeline/audit event. Real SMTP when `EMAIL_HOST` is set, otherwise clearly labelled **Simulated delivery** |
+| Cancellation & refund flow | ✅ | Ticket → **Cancellation & refund** card (cancellation and refund-delay tickets): 1) LCD & policy check (free / penalty / non-refundable, expected refund), 2) supplier cancellation request (AI draft, **human approval required**), 3) record supplier reference, 4) track refund status and amount, 5) notify agency (approval required), then one-click resolve. OpsDesk **never modifies the booking** |
+| RAG over past cases | ✅ | Ticket → **Suggested answer**: TF-IDF retrieval (plus the multilingual concept lexicon, so Hinglish finds English precedents) over resolved tickets, then a reply grounded in them with **[OPS-…] citations** linked to the sources. LLM writes it when `LLM_API_KEY` is set (citations validated; ungrounded output falls back), otherwise an extractive composer. **Use as reply** drops it into the composer without citations |
+
 ### Submission deliverables
 
 | Deliverable | Status |
@@ -159,6 +167,9 @@ All accounts use the password **`demo1234`**. The login page also has one-click 
 - Tickets → **By region** and **Archived** tabs; open a ticket and click **Unassign** to return it to triage.
 - Ticket composer → **Insert macro**: the suggestion matches the ticket's intent and fills in agency, TBOH and supplier.
 - Conversations → any supplier thread → the link icon next to a recipient opens their **supplier portal**; reply there and watch it land on the thread.
+- Open **TBOH-61877** (click any TBOH, or `/tickets?tboh=TBOH-61877`): the AI was only 35% sure, so it emailed `ops-triage@tbo.demo`. Click **View email**.
+- Open **TBOH-61902** (cancel 2 rooms, USD 620): the refund workflow is waiting on the supplier. Record reference `CXL-55120` → **Update refund** → tick approval → **Approve & notify agency** → **Resolve ticket with this summary**.
+- On the same ticket click **Find similar cases & draft**: the suggested answer cites past cancellations; **Use as reply** fills the composer.
 - Settings (as Rahul) → **Webhooks** → *Use the built-in echo receiver* → Send test, then change a ticket and open **Deliveries**.
 
 The whole flow is automated in `frontend/e2e/demo-flow.mjs`.
@@ -166,8 +177,9 @@ The whole flow is automated in `frontend/e2e/demo-flow.mjs`.
 ## Tests
 
 ```bash
-cd backend && pytest                    # 45 tests: SLA, routing, RBAC, transitions, linking, conversations, AI fallback, smart search,
-                                        # export, change feed, archival, webhooks, macros, CSAT, portal, E2E API workflow
+cd backend && pytest                    # 57 tests: SLA, routing, RBAC, transitions, linking, conversations, AI fallback, smart search,
+                                        # export, change feed, archival, webhooks, macros, CSAT, portal, E2E API workflow,
+                                        # AI email handoff, cancellation & refund workflow, RAG retrieval/citations
 cd frontend && npm test                 # 9 vitest/RTL tests
 cd frontend && npm run typecheck
 # browser E2E of the demo (needs seeded backend + running frontend, and a Chrome/Chromium)
@@ -195,6 +207,10 @@ Set these in `.env`. Every value is optional.
 | `ARCHIVE_AFTER_DAYS` | 90 | Default retention window (the Lead can change it in Settings) |
 | `WEBHOOKS_ALLOW_PRIVATE` | `false` | Allow webhook targets on private/loopback addresses (local testing only) |
 | `WEBHOOK_TIMEOUT_SECONDS` | 4 | Per-delivery timeout |
+| `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS` | unset → simulated | SMTP for AI handoff emails. Without `EMAIL_HOST` emails are stored and logged as *Simulated delivery* |
+| `DEFAULT_FROM_EMAIL` | `OpsDesk <opsdesk-noreply@tbo.demo>` | Sender for handoff emails |
+| `HANDOFF_EMAIL` | `ops-triage@tbo.demo` | Default human triage address (the Lead can override it in Settings) |
+| `FRONTEND_URL` | Vercel preview URL | Used for ticket links inside emails |
 | `THROTTLE_PORTAL` | `30/min` | Rate limit for the token-link portal and echo receiver |
 
 The LLM key is read only on the server. The frontend never sees it.
@@ -212,8 +228,10 @@ backend/   Django 5 + DRF modular monolith (business logic in services.py, thin 
   conversations/  supplier/agency conversations, recipients, approval gate, MockSupplierGateway
   agents/         classifier, context, routing, supplier-draft, insights agents + orchestrator,
                   LLM client with JSON mode, retries and rule fallback; AIExecution log
+                  handoff.py (low confidence → email a human)  rag.py (retrieve resolved cases → cited answer)
   analytics/      dashboard + insights metrics (cached, invalidated on activity)
-  ops/            uncapped export + change feed, archival job, webhooks, macros, CSAT, supplier portal
+  ops/            uncapped export + change feed, archival job, webhooks, macros, CSAT, supplier portal,
+                  refunds.py (cancellation & refund workflow), email.py (SMTP or labelled simulated delivery)
   audit/          append-only ActivityLog for every state change (also the webhook hook point)
 ```
 
@@ -239,6 +257,9 @@ Stated as the brief asks:
 - **Single-tenant TBO organization.** Agencies are isolated by `agency_id` on every query; multi-tenant is out of scope.
 - **Simulated agent availability and regional calendars.** Availability is a field on each user (Available / Busy / Away / Offline) that the Team page edits; holidays are configured per region in Settings.
 - **Intent model = rules first, optional lightweight LLM.** A keyword/phrase rule classifier with confidence scores runs by default; set `LLM_API_KEY` for an OpenAI-compatible model with JSON output. Low-confidence results are flagged for human review and AI never overwrites a field a human set. Smart search uses a local multilingual concept lexicon + BM25.
+- **Handoff email is simulated unless SMTP is configured.** It is sent once per ticket automatically (staff can resend), and the UI always shows whether delivery was simulated, sent or failed.
+- **Refund amounts are entered by the agent.** There is no booking-system integration, so booking amount, penalty and refund come from the agent and the supplier's reply; the LCD-based policy check is a suggestion the agent confirms.
+- **RAG corpus = resolved tickets with a resolution summary.** Retrieval is local TF-IDF (no paid key, fits Vercel limits); it improves as more tickets are resolved with good summaries.
 - **Supplier email is simulated.** `MockSupplierGateway` records "delivered (simulated)"; suppliers reply through their portal link or staff log replies manually.
 - **SLA targets and thresholds are proposed demo defaults**, not TBO commitments; they are editable data.
 
@@ -252,7 +273,7 @@ Stated as the brief asks:
 
 ## Known limitations
 
-- Supplier and agency email is simulated (`MockSupplierGateway`). Nothing is sent. Inbound replies can be logged manually.
+- Supplier and agency email is simulated (`MockSupplierGateway`). Nothing is sent. AI handoff emails are simulated too unless `EMAIL_HOST` is set. Inbound replies can be logged manually.
 - There is no real TBO system integration. Booking data comes from ticket fields only.
 - Rule-based fallback agents cover the seeded intents well. Free-form edge cases are better with an LLM key.
 - Realtime is polling, not websockets. The change feed and webhooks are the integration path.

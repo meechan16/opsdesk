@@ -82,3 +82,85 @@ class CSATResponse(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+
+
+class EmailNotification(models.Model):
+    """Every outbound email OpsDesk generates (AI handoff alerts, workflow notices).
+
+    Delivery is SIMULATED unless EMAIL_HOST is configured, and the record says so explicitly."""
+
+    class Delivery(models.TextChoices):
+        SIMULATED = "SIMULATED", "Simulated delivery (no SMTP configured)"
+        SENT = "SENT", "Sent via SMTP"
+        FAILED = "FAILED", "Failed"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    kind = models.CharField(max_length=30, db_index=True)  # e.g. ai_handoff
+    ticket = models.ForeignKey("tickets.Ticket", null=True, blank=True, on_delete=models.CASCADE, related_name="emails")
+    to = models.JSONField(default=list)
+    subject = models.CharField(max_length=250)
+    body = models.TextField()
+    delivery_status = models.CharField(max_length=10, choices=Delivery.choices)
+    backend = models.CharField(max_length=40)
+    error = models.CharField(max_length=300, blank=True)
+    triggered_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+
+class RefundCase(models.Model):
+    """Guided cancellation & refund workflow attached to a ticket.
+
+    OpsDesk never modifies the booking itself: the supplier cancels in its own system and OpsDesk
+    only tracks the request, the policy outcome, the refund and the agency notification."""
+
+    class Stage(models.TextChoices):
+        POLICY_CHECK = "POLICY_CHECK", "Check LCD & cancellation policy"
+        SUPPLIER_REQUEST = "SUPPLIER_REQUEST", "Request supplier cancellation"
+        AWAITING_SUPPLIER = "AWAITING_SUPPLIER", "Awaiting supplier confirmation"
+        REFUND_TRACKING = "REFUND_TRACKING", "Track refund"
+        NOTIFY_AGENCY = "NOTIFY_AGENCY", "Notify agency"
+        COMPLETED = "COMPLETED", "Completed"
+
+    class Policy(models.TextChoices):
+        FREE = "FREE", "Free cancellation (before LCD)"
+        PENALTY = "PENALTY", "Inside penalty window (after LCD)"
+        NON_REFUNDABLE = "NON_REFUNDABLE", "Non-refundable rate"
+        UNKNOWN = "UNKNOWN", "No LCD on file"
+
+    class Refund(models.TextChoices):
+        NOT_STARTED = "NOT_STARTED"
+        REQUESTED = "REQUESTED"
+        PROCESSING = "PROCESSING"
+        PARTIAL = "PARTIAL"
+        REFUNDED = "REFUNDED"
+        REJECTED = "REJECTED"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    ticket = models.OneToOneField("tickets.Ticket", on_delete=models.CASCADE, related_name="refund_case")
+    stage = models.CharField(max_length=20, choices=Stage.choices, default=Stage.POLICY_CHECK, db_index=True)
+    currency = models.CharField(max_length=3, default="USD")
+    booking_amount = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    policy_outcome = models.CharField(max_length=16, choices=Policy.choices, blank=True)
+    policy_notes = models.TextField(blank=True)
+    penalty_amount = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    policy_checked_at = models.DateTimeField(null=True, blank=True)
+    supplier_conversation = models.ForeignKey("conversations.Conversation", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    cancellation_requested_at = models.DateTimeField(null=True, blank=True)
+    supplier_reference = models.CharField(max_length=80, blank=True)
+    supplier_confirmed_at = models.DateTimeField(null=True, blank=True)
+    refund_status = models.CharField(max_length=12, choices=Refund.choices, default=Refund.NOT_STARTED)
+    refund_amount = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    refund_expected_by = models.DateField(null=True, blank=True)
+    refunded_at = models.DateTimeField(null=True, blank=True)
+    agency_conversation = models.ForeignKey("conversations.Conversation", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    agency_notified_at = models.DateTimeField(null=True, blank=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+    started_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]

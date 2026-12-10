@@ -105,17 +105,36 @@ TEMPLATES = {
 INTENT_CATEGORY = {"REFUND_DELAY": "PAYMENT", "CANCELLATION_REQUEST": "CANCELLATION", "BOOKING_MODIFICATION": "BOOKING", "BOOKING_CONFIRMATION": "BOOKING",
                    "CHECKIN_ISSUE": "BOOKING", "OVERBOOKING": "SUPPLIER", "RATE_DISCREPANCY": "PAYMENT", "PAYMENT_FAILURE": "PAYMENT",
                    "INVOICE_QUERY": "ACCOUNT", "TECHNICAL_ISSUE": "TECHNICAL", "GENERAL_INQUIRY": "ACCOUNT"}
+# Several distinct, realistic resolutions per intent so the RAG "suggested answer" has real precedents to cite.
 RESOLUTIONS = {
-    "REFUND_DELAY": "Supplier confirmed refund processed; credited to agency wallet.",
-    "CANCELLATION_REQUEST": "Cancellation processed within LCD; no charges applied.",
-    "BOOKING_MODIFICATION": "Amendment confirmed by supplier; revised voucher issued.",
-    "BOOKING_CONFIRMATION": "Hotel confirmation number obtained and shared with agency.",
-    "CHECKIN_ISSUE": "Supplier re-confirmed reservation with property; guest checked in.",
-    "OVERBOOKING": "Guest relocated to higher category at supplier's cost.",
-    "RATE_DISCREPANCY": "Rate difference refunded after contract verification.",
-    "PAYMENT_FAILURE": "Duplicate deduction reversed by payments team.",
-    "INVOICE_QUERY": "Invoice regenerated and emailed to agency finance.",
-    "TECHNICAL_ISSUE": "API node restarted; error rate back to normal.",
+    "REFUND_DELAY": [
+        "Supplier confirmed refund processed; credited to agency wallet.",
+        "Refund was stuck in the supplier's finance batch; escalated to their account manager and credited within 48 hours.",
+        "Supplier issued a credit note instead of cash; agency accepted the credit note against the next booking.",
+        "Partial refund released after supplier deducted the first-night penalty per policy; balance credited to wallet.",
+    ],
+    "CANCELLATION_REQUEST": [
+        "Cancellation processed within LCD; no charges applied.",
+        "Cancelled after LCD; supplier waived the penalty as a goodwill gesture after we shared the medical certificate.",
+        "Supplier cancelled with a one-night penalty as per policy; remaining amount refunded to wallet.",
+    ],
+    "BOOKING_MODIFICATION": [
+        "Amendment confirmed by supplier; revised voucher issued.",
+        "Date change not possible on the same rate; cancelled within LCD and rebooked at a new rate with agency approval.",
+    ],
+    "BOOKING_CONFIRMATION": [
+        "Hotel confirmation number obtained and shared with agency.",
+        "Booking was on request; supplier confirmed after allotment release and voucher re-issued.",
+    ],
+    "CHECKIN_ISSUE": [
+        "Supplier re-confirmed reservation with property; guest checked in.",
+        "Property had the booking under the lead guest's surname only; front desk located it after we shared the HCN.",
+    ],
+    "OVERBOOKING": ["Guest relocated to higher category at supplier's cost.", "Guest moved to sister property with free transfer; supplier covered the rate difference."],
+    "RATE_DISCREPANCY": ["Rate difference refunded after contract verification.", "Rate loaded with wrong markup; corrected in the contract and difference credited."],
+    "PAYMENT_FAILURE": ["Duplicate deduction reversed by payments team.", "Gateway timeout left the payment pending; auto-reversed within 24 hours."],
+    "INVOICE_QUERY": ["Invoice regenerated and emailed to agency finance.", "GST number corrected on the agency profile and invoice reissued."],
+    "TECHNICAL_ISSUE": ["API node restarted; error rate back to normal.", "Supplier XML endpoint was rate limiting; retry/backoff tuned and timeouts cleared."],
 }
 INTENT_WEIGHTS = [("REFUND_DELAY", 22), ("CANCELLATION_REQUEST", 12), ("BOOKING_MODIFICATION", 12), ("BOOKING_CONFIRMATION", 12),
                   ("CHECKIN_ISSUE", 8), ("OVERBOOKING", 5), ("RATE_DISCREPANCY", 8), ("PAYMENT_FAILURE", 7), ("INVOICE_QUERY", 7), ("TECHNICAL_ISSUE", 7)]
@@ -142,9 +161,9 @@ class Command(BaseCommand):
                                              f"{ActivityLog.objects.count()} activity events."))
 
     def reset(self):
-        from ops.models import CSATResponse, Macro, WebhookEndpoint
+        from ops.models import CSATResponse, EmailNotification, Macro, RefundCase, WebhookEndpoint
 
-        for m in (ActivityLog, Message, ConversationRecipient, Conversation, Escalation, AssignmentHistory, IssueTheme, TicketNote, TicketRelationship,
+        for m in (RefundCase, EmailNotification, ActivityLog, Message, ConversationRecipient, Conversation, Escalation, AssignmentHistory, IssueTheme, TicketNote, TicketRelationship,
                   CSATResponse, Macro, WebhookEndpoint):
             m.objects.all().delete()
         Ticket.objects.all().delete()
@@ -256,7 +275,8 @@ class Command(BaseCommand):
             target = {"CRITICAL": 2, "HIGH": 4, "MEDIUM": 24, "LOW": 72}[priority]
             hours = resolve_hours if resolve_hours is not None else target * (r.uniform(0.25, 0.95) if r.random() < 0.8 else r.uniform(1.1, 2.2))
             t.resolved_at = min(created_at + timedelta(hours=hours), self.now - timedelta(minutes=30))
-            t.resolution_summary = RESOLUTIONS.get(intent, "Resolved.")
+            opts = RESOLUTIONS.get(intent, ["Resolved."])
+            t.resolution_summary = opts[self.seq % len(opts)]  # no RNG draw, so the rest of the seed stays identical
             t.status = "RESOLVED"
             record(action="ticket_resolved", entity_type="ticket", entity_id=t.id, ticket=t, actor=t.assigned_agent,
                    summary=f"Status OPEN → RESOLVED: {t.resolution_summary}", metadata={"from": "OPEN", "to": "RESOLVED"}, is_internal=False, timestamp=t.resolved_at)
@@ -534,3 +554,29 @@ class Command(BaseCommand):
         archive_closed()
         for t in Ticket.objects.filter(status__in=["NEW", "OPEN", "PENDING", "ESCALATED"]):
             sla.recalculate(t)
+        self.mentor_features()
+
+    def mentor_features(self):
+        """AI -> human email handoff, an in-flight cancellation & refund case, Hinglish RAG example."""
+        from ops import refunds
+        from tickets.services import create_ticket
+
+        now = self.now
+        sky, blu = self.agencies["Skyline Travels"], self.agencies["BlueSky Travel Group"]
+        alpha = self.suppliers["Hotel Supplier Alpha"]
+        priya = self.staff["priya.sharma"]
+        # 8) A vague ticket the classifier cannot place: it is flagged AND emailed to the human triage address.
+        create_ticket(data=dict(title="Please check booking TBOH-61877 urgently",
+                                description="Hi team, the guest says something is not right with this booking. Can someone look and revert?",
+                                agency=blu, tboh="TBOH-61877", category="ACCOUNT", intent="GENERAL_INQUIRY", priority="MEDIUM",
+                                checkin_date=now + timedelta(days=4)),
+                      actor=User.objects.filter(agency=blu).first(), classify_fields=["category", "intent", "priority"])
+        # 9) Cancellation & refund case part-way through (policy checked, supplier asked with approval).
+        t = create_ticket(data=dict(title="Cancel 2 rooms at Seaview Residency – TBOH-61902",
+                                    description="Client trip is cancelled. Please cancel both rooms (USD 620 total) and confirm the refund. LCD is tomorrow evening.",
+                                    agency=sky, tboh="TBOH-61902", category="CANCELLATION", intent="CANCELLATION_REQUEST", priority="HIGH",
+                                    supplier=alpha, checkin_date=now + timedelta(days=3), lcd=now + timedelta(hours=30)),
+                          actor=priya)
+        case = refunds.start(t, priya, {"booking_amount": "620", "currency": "USD"})
+        refunds.act(case, priya, "check_policy", {})
+        refunds.act(case, priya, "request_cancellation", {"approved": True})

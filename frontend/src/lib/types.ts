@@ -445,3 +445,87 @@ export interface PortalThread {
   messages: { id: string; from: string; direction: 'OUTBOUND' | 'INBOUND'; content: string; created_at: string }[]
   can_reply: boolean
 }
+
+// ---- AI -> human handoff
+export interface EmailNotice {
+  id: string
+  kind: string
+  to: string[]
+  subject: string
+  body: string
+  delivery_status: 'SIMULATED' | 'SENT' | 'FAILED'
+  delivery_label: string
+  backend: string
+  error: string
+  created_at: string
+  ticket_id: string | null
+}
+export interface HandoffInfo { to: string; backend: string; smtp_configured: boolean; emails: EmailNotice[] }
+
+// ---- Cancellation & refund workflow
+export type RefundStage = 'POLICY_CHECK' | 'SUPPLIER_REQUEST' | 'AWAITING_SUPPLIER' | 'REFUND_TRACKING' | 'NOTIFY_AGENCY' | 'COMPLETED'
+export interface RefundCase {
+  id: string
+  stage: RefundStage
+  stage_label: string
+  currency: string
+  booking_amount: string | null
+  policy_outcome: string
+  policy_label: string
+  policy_notes: string
+  penalty_amount: string | null
+  expected_refund: string | null
+  policy_checked_at: string | null
+  cancellation_requested_at: string | null
+  supplier_conversation_id: string | null
+  supplier_reference: string
+  supplier_confirmed_at: string | null
+  refund_status: string
+  refund_amount: string | null
+  refund_expected_by: string | null
+  refunded_at: string | null
+  agency_conversation_id: string | null
+  agency_notified_at: string | null
+  completed_at: string | null
+  created_at: string
+  started_by: string | null
+}
+export interface RefundWorkflow {
+  case: RefundCase | null
+  policy_suggestion: { outcome: string; label: string; notes: string[]; hours_to_lcd: number | null }
+  guardrail: string
+  booking_modified: false
+  steps: { code: RefundStage; label: string; state?: 'done' | 'current' | 'todo' }[]
+  can_start: boolean
+  supplier: string | null
+  drafts?: { supplier_request: { subject: string; body: string }; agency_notice: { subject: string; body: string } }
+  suggested_resolution?: string
+}
+
+// ---- RAG suggested answer
+export interface RagSource {
+  ticket_id: string
+  ticket_number: string
+  title: string
+  intent: string
+  status: string
+  agency: string
+  supplier: string | null
+  resolution: string
+  resolved_at: string | null
+  hours_to_resolve: number | null
+  score: number
+  why: string[]
+}
+export interface SuggestedAnswer {
+  answer: string
+  answer_plain: string
+  guidance: string[]
+  stats: string
+  sources: RagSource[]
+  cited?: string[]
+  provider: string
+  model?: string
+  grounded: boolean
+  confidence: number
+}

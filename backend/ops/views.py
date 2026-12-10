@@ -309,3 +309,83 @@ class PortalView(APIView):
         r = self._recipient(token)
         services.portal_reply(r, request.data.get("content", ""))
         return Response(services.portal_view(r), status=201)
+
+
+# ---------------------------------------------------------------- AI handoff (email to a human)
+class TicketHandoffView(APIView):
+    """GET: handoff emails for a ticket. POST: manually hand the ticket to the human triage address."""
+
+    permission_classes = [IsStaffRole]
+
+    def get(self, request, pk):
+        from agents.handoff import handoff_address
+
+        from . import email as mailer
+
+        t = get_ticket(request.user, pk)
+        return Response({"to": handoff_address(), "backend": mailer.backend_label(), "smtp_configured": mailer.smtp_configured(),
+                         "emails": [mailer.as_dict(e) for e in t.emails.all()]})
+
+    def post(self, request, pk):
+        from agents import handoff
+        from directory.config_service import get_setting
+
+        from . import email as mailer
+
+        t = get_ticket(request.user, pk)
+        threshold = get_setting("automation")["ai_confidence_threshold"]
+        result = {"intent": t.intent, "confidence": t.classification_confidence or 0, "alternatives": [],
+                  "reasoning": "Manual handoff requested by staff."}
+        from agents.models import AIExecution
+
+        last = AIExecution.objects.filter(agent_name="classifier", input_reference__ticket_id=str(t.id)).first()
+        if last:
+            result.update({k: v for k, v in last.output.items() if k in ("intent", "confidence", "alternatives", "reasoning")})
+        reason = (request.data.get("reason") or "").strip()[:300] or f"{request.user.name} asked for a human review."
+        sent = handoff.hand_off(t, result, threshold, actor=request.user, reason=reason, force=True)
+        if not sent:
+            raise BusinessRuleError("No handoff email address is configured.", code="no_handoff_address")
+        return Response(mailer.as_dict(sent), status=201)
+
+
+# ---------------------------------------------------------------- cancellation & refund workflow
+class RefundCaseView(APIView):
+    permission_classes = [IsStaffRole]
+
+    def get(self, request, pk):
+        from . import refunds
+
+        t = get_ticket(request.user, pk)
+        return Response(refunds.serialize(getattr(t, "refund_case", None), t))
+
+    def post(self, request, pk):
+        from . import refunds
+
+        t = get_ticket(request.user, pk)
+        action = request.data.get("action") or "start"
+        if action == "start":
+            case = refunds.start(t, request.user, request.data)
+        else:
+            case = getattr(t, "refund_case", None)
+            if case is None:
+                raise BusinessRuleError("Start the cancellation & refund workflow first.", code="no_case")
+            case = refunds.act(case, request.user, action, request.data)
+        t = get_ticket(request.user, pk)
+        return Response(refunds.serialize(case, t), status=201 if action == "start" else 200)
+
+
+# ---------------------------------------------------------------- RAG suggested answer
+class SuggestedAnswerView(APIView):
+    permission_classes = [IsStaffRole]
+
+    def post(self, request, pk):
+        from agents import rag
+
+        t = get_ticket(request.user, pk)
+        out = rag.suggest_answer(t)
+        record(action="ai_rag_answer", entity_type="ticket", entity_id=t.id, ticket=t, actor_label="ai:rag",
+               summary=(f"Suggested answer grounded in {len(out['sources'])} past case(s): " + ", ".join(s["ticket_number"] for s in out["sources"]))
+               if out["sources"] else "No similar resolved cases found for a suggested answer",
+               metadata={"sources": [s["ticket_number"] for s in out["sources"]], "provider": out["provider"],
+                         "requested_by": request.user.name}, is_internal=True)
+        return Response(out)
