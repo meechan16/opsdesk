@@ -79,6 +79,7 @@ export interface TicketListItem {
   resolution_deadline: string | null
   relevance?: number
   match_reasons?: string[]
+  archived_at?: string | null
 }
 
 export interface SmartSearchMeta {
@@ -146,6 +147,9 @@ export interface TicketDetail extends TicketListItem {
   context_summary: string
   resolution_summary: string
   open_escalation: Escalation | null
+  product_link: string
+  csat: { rating: number; comment: string; created_at: string } | null
+  themes: { theme: string; source: 'TICKET' | 'CONVERSATION' | 'NOTE' }[]
 }
 
 export interface RelatedTicket {
@@ -282,6 +286,7 @@ export interface Recipient {
   name: string
   email: string
   created_at: string
+  portal_token?: string
 }
 export interface Message {
   id: string
@@ -359,4 +364,84 @@ export interface SeriesRow {
   open: number
   sla_compliance: number | null
   avg_resolution_hours: number | null
+}
+
+export interface ThemeRow {
+  theme: string
+  count: number
+  open: number
+  this_week: number
+  sources: Partial<Record<'TICKET' | 'CONVERSATION' | 'NOTE', number>>
+  samples: { id: string; ticket_number: string; title: string; status: Status; agency: string; source: string }[]
+}
+
+export interface CSATSummary {
+  average: number | null
+  responses: number
+  resolved: number
+  response_rate: number | null
+  satisfied_pct: number | null
+  distribution: { rating: number; count: number }[]
+  by_agent: { agent: string; avg: number; count: number }[]
+  low_scores: { ticket_id: string; ticket_number: string; title: string; agency: string; rating: number; comment: string; created_at: string }[]
+}
+
+export interface MacroSuggestion {
+  id: string
+  title: string
+  visibility: 'INTERNAL_NOTE' | 'EXTERNAL_MESSAGE'
+  set_status: string
+  intents: string[]
+  usage_count: number
+  suggested: boolean
+  reason: string
+  rendered: string
+}
+
+export interface Macro {
+  id: string
+  title: string
+  body: string
+  intents: string[]
+  visibility: 'INTERNAL_NOTE' | 'EXTERNAL_MESSAGE'
+  set_status: string
+  usage_count: number
+  is_active: boolean
+  created_at: string
+}
+
+export interface WebhookEndpoint {
+  id: string
+  name: string
+  url: string
+  events: string[]
+  is_active: boolean
+  secret: string
+  created_at: string
+  deliveries: number
+  failures: number
+  last_delivery: { success: boolean; status_code: number | null; created_at: string } | null
+  recent?: WebhookDeliveryRow[]
+}
+
+export interface WebhookDeliveryRow {
+  id: string
+  event: string
+  event_id: string
+  success: boolean
+  status_code: number | null
+  error: string
+  attempts: number
+  duration_ms: number | null
+  created_at: string
+  delivered_at: string | null
+  ticket_number: string | null
+  action: string | null
+}
+
+export interface PortalThread {
+  conversation: { subject: string; status: string; type: string; ticket_number: string | null; tboh: string | null; checkin_date: string | null; supplier: string | null; agency: string | null }
+  recipient: { name: string; email: string }
+  messages: { id: string; from: string; direction: 'OUTBOUND' | 'INBOUND'; content: string; created_at: string }[]
+  can_reply: boolean
 }

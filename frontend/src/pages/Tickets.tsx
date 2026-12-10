@@ -1,11 +1,12 @@
 import { useSearchParams } from 'react-router-dom'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { ChevronLeft, ChevronRight, FilterX, Languages, Search, Sparkles, Ticket as TicketIcon } from 'lucide-react'
+import { Archive, ChevronLeft, ChevronRight, Download, FilterX, Globe2, Languages, Link2, Search, Sparkles, Ticket as TicketIcon, X } from 'lucide-react'
+import { toast } from 'sonner'
 import { useEffect, useState } from 'react'
 import { api } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import type { Agency, SmartSearchMeta, TeamMember, TicketSearchPage } from '@/lib/types'
-import { INTENTS, PRIORITIES, SLA_STATES, STATUSES } from '@/lib/constants'
+import { INTENTS, PRIORITIES, REGIONS, SLA_STATES, STATUSES } from '@/lib/constants'
 import { Card } from '@/components/ui/card'
 import { Input, Select } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
@@ -14,7 +15,7 @@ import { EmptyState, ErrorState, PageHeader, SkeletonRows, Tabs } from '@/compon
 import { TicketTable } from '@/components/TicketTable'
 import { humanize } from '@/lib/utils'
 
-const FILTER_KEYS = ['search', 'mode', 'status', 'priority', 'intent', 'agency', 'assigned', 'sla', 'active', 'needs_review', 'ordering', 'page'] as const
+const FILTER_KEYS = ['search', 'mode', 'status', 'priority', 'intent', 'agency', 'region', 'tboh', 'archived', 'assigned', 'sla', 'active', 'needs_review', 'ordering', 'page'] as const
 
 export default function TicketsPage() {
   const { user } = useAuth()
@@ -45,18 +46,48 @@ export default function TicketsPage() {
   })
   const agencies = useQuery({ queryKey: ['agencies'], queryFn: () => api.get<Agency[]>('/agencies'), enabled: staff })
   const team = useQuery({ queryKey: ['team'], queryFn: () => api.get<TeamMember[]>('/team'), enabled: staff })
-  const view = params.assigned === 'me' ? 'mine' : params.assigned === 'unassigned' ? 'unassigned' : params.sla === 'AT_RISK,BREACHED' ? 'risk' : params.status === 'ESCALATED' ? 'escalated' : 'all'
+  const view = params.archived ? 'archived' : params.region && !params.assigned && !params.sla ? 'region' : params.assigned === 'me' ? 'mine' : params.assigned === 'unassigned' ? 'unassigned' : params.sla === 'AT_RISK,BREACHED' ? 'risk' : params.status === 'ESCALATED' ? 'escalated' : 'all'
   const activeFilters = FILTER_KEYS.filter((k) => !['page', 'ordering', 'mode'].includes(k) && params[k]).length
   const totalPages = q.data ? Math.max(1, Math.ceil(q.data.count / 20)) : 1
+  const [exporting, setExporting] = useState(false)
+  const runExport = async () => {
+    setExporting(true)
+    try {
+      // Same filters as the list, but every matching row: the export endpoint has no row cap.
+      const { page: _p, mode: _m, ...filters } = params
+      void _p; void _m
+      const r = await api.download('/tickets/export', { ...filters, as: 'csv' })
+      toast.success(`Exported ${r.rows.toLocaleString()} tickets`, { description: `${r.filename} · streamed, no row limit` })
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setExporting(false)
+    }
+  }
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Tickets" description={staff ? 'Organization queue: every ticket keeps its own ID, linked by TBOH, agency and intent.' : 'Requests raised by your agency.'} />
+      <PageHeader title="Tickets" description={staff ? 'Organization queue: every ticket keeps its own ID, linked by TBOH, agency and intent.' : 'Requests raised by your agency.'}
+        actions={<Button size="sm" onClick={runExport} loading={exporting} title="Download every ticket matching the current filters (no row limit)"><Download /> Export CSV</Button>} />
       {staff && (
         <Tabs value={view} onChange={(v) => {
-          const base = { assigned: '', sla: '', status: '', active: '' }
-          update({ all: base, mine: { ...base, assigned: 'me', active: 'true' }, unassigned: { ...base, assigned: 'unassigned', active: 'true' }, risk: { ...base, sla: 'AT_RISK,BREACHED', active: 'true' }, escalated: { ...base, status: 'ESCALATED' } }[v])
-        }} items={[{ value: 'all', label: 'All tickets' }, { value: 'mine', label: 'My queue' }, { value: 'unassigned', label: 'Unassigned' }, { value: 'risk', label: 'SLA risk' }, { value: 'escalated', label: 'Escalated' }]} />
+          const base = { assigned: '', sla: '', status: '', active: '', region: '', archived: '', tboh: '' }
+          update({ all: base, mine: { ...base, assigned: 'me', active: 'true' }, unassigned: { ...base, assigned: 'unassigned', active: 'true' }, risk: { ...base, sla: 'AT_RISK,BREACHED', active: 'true' }, escalated: { ...base, status: 'ESCALATED' },
+            region: { ...base, region: params.region || REGIONS[0], active: 'true' }, archived: { ...base, archived: 'true' } }[v])
+        }} items={[{ value: 'all', label: 'All tickets' }, { value: 'mine', label: 'My queue' }, { value: 'unassigned', label: 'Triage (unassigned)' }, { value: 'region', label: 'By region' }, { value: 'risk', label: 'SLA risk' }, { value: 'escalated', label: 'Escalated' }, { value: 'archived', label: 'Archived' }]} />
+      )}
+      {staff && view === 'region' && <RegionStrip current={params.region} onPick={(r) => update({ region: r })} />}
+      {params.tboh && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-cyan/25 bg-cyan/[0.06] px-4 py-2.5 text-[12.5px]" data-testid="linked-case-view">
+          <Link2 className="size-4 text-cyan" />
+          <span>Linked-case view for <b className="mono">{params.tboh}</b>: every contact on this booking, including archived ones{q.data ? ` (${q.data.count})` : ''}.</span>
+          <Button size="sm" variant="ghost" className="ml-auto" onClick={() => update({ tboh: '' })}><X /> Clear</Button>
+        </div>
+      )}
+      {view === 'archived' && (
+        <div className="flex items-center gap-2 rounded-xl border border-border bg-surface-2/40 px-4 py-2.5 text-[12.5px] text-muted">
+          <Archive className="size-4" /> Closed tickets past the retention window. They are out of live queues but never deleted, and still searchable, linkable and exportable.
+        </div>
       )}
       <Card>
         <div className="flex flex-wrap items-center gap-2 border-b border-border p-3">
@@ -87,6 +118,10 @@ export default function TicketsPage() {
               <Select aria-label="Agency filter" className="w-[170px]" value={params.agency} onChange={(e) => update({ agency: e.target.value })}>
                 <option value="">All agencies</option>
                 {agencies.data?.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+              </Select>
+              <Select aria-label="Region filter" className="w-[140px]" value={params.region} onChange={(e) => update({ region: e.target.value })}>
+                <option value="">All regions</option>
+                {REGIONS.map((r) => <option key={r} value={r}>{r}</option>)}
               </Select>
               <Select aria-label="Assignee filter" className="w-[160px]" value={params.assigned} onChange={(e) => update({ assigned: e.target.value })}>
                 <option value="">Any assignee</option>
@@ -127,6 +162,26 @@ export default function TicketsPage() {
           </div>
         )}
       </Card>
+    </div>
+  )
+}
+
+function RegionStrip({ current, onPick }: { current: string; onPick: (r: string) => void }) {
+  const counts = useQuery({
+    queryKey: ['region-counts'],
+    queryFn: async () => Object.fromEntries(await Promise.all(REGIONS.map(async (r) => [r, (await api.get<TicketSearchPage>('/tickets', { region: r, active: 'true', page_size: 1 })).count] as const))),
+  })
+  return (
+    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4" aria-label="Open tickets by region">
+      {REGIONS.map((r) => (
+        <button key={r} type="button" onClick={() => onPick(r)} aria-pressed={current === r}
+          className={`card flex items-center gap-3 px-4 py-3 text-left transition-colors ${current === r ? 'border-accent/60 bg-accent/5' : 'hover:border-border-strong'}`}>
+          <Globe2 className="size-4 text-muted" />
+          <span className="flex-1 text-[12.5px] font-medium">{r}</span>
+          <span className="text-[18px] font-semibold tabular-nums">{counts.data?.[r] ?? '…'}</span>
+          <span className="text-[11px] text-subtle">open</span>
+        </button>
+      ))}
     </div>
   )
 }

@@ -65,7 +65,38 @@ async function request<T>(method: string, path: string, body?: unknown, params?:
   return data as T
 }
 
+/** Download a streamed export (CSV/JSONL) with the auth header and save it via a temporary link. */
+async function download(path: string, params?: Query): Promise<{ rows: number; filename: string }> {
+  const headers: Record<string, string> = {}
+  const token = tokenStore.get()
+  if (token) headers.Authorization = `Token ${token}`
+  const res = await fetch(`${BASE}${path}${qs(params)}`, { headers })
+  if (!res.ok) throw new ApiError(res.status, 'export_failed', `Export failed (${res.status})`)
+  const blob = await res.blob()
+  const cd = res.headers.get('Content-Disposition') ?? ''
+  const filename = /filename="([^"]+)"/.exec(cd)?.[1] ?? 'opsdesk-export.csv'
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  return { rows: Number(res.headers.get('X-Total-Rows') ?? 0), filename }
+}
+
+/** Unauthenticated request for the token-link portal (no session token is sent). */
+async function publicRequest<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const res = await fetch(`${BASE}${path}`, { method, headers: { Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined })
+  const data = await res.json().catch(() => null)
+  if (!res.ok) throw new ApiError(res.status, data?.error?.code ?? 'error', data?.error?.message ?? `Request failed (${res.status})`)
+  return data as T
+}
+
 export const api = {
+  download,
+  public: publicRequest,
   get: <T>(path: string, params?: Query) => request<T>('GET', path, undefined, params),
   post: <T>(path: string, body?: unknown) => request<T>('POST', path, body ?? {}),
   patch: <T>(path: string, body: unknown) => request<T>('PATCH', path, body),
