@@ -1,0 +1,167 @@
+# OpsDesk
+
+**AI-native B2B travel operations command center.** Built for TBO Hackathon 2026.
+
+OpsDesk gives travel-ops teams a single place for agency tickets, supplier conversations, SLAs and escalations. It knows how close each traveller is to check-in. It remembers every agency's history and links tickets about the same booking (TBOH). It routes work to the best available agent and explains why. AI agents classify, summarise, draft supplier messages and surface insights. A human approves every external message, and when no LLM is configured the app falls back to deterministic rules.
+
+> All data is synthetic. All integrations are mocked. Supplier "delivery" is simulated and clearly labelled. No message ever leaves the app.
+
+---
+
+## Quick start (Docker)
+
+```bash
+cp .env.example .env        # optional: every value has a demo default
+docker compose up --build
+```
+
+| Service  | URL                               |
+|----------|-----------------------------------|
+| Web app  | http://localhost:8080             |
+| API      | http://localhost:8080/api/v1/ (also :8000) |
+| Health   | http://localhost:8080/api/health  |
+
+The stack runs Postgres 16, Redis 7, Django + Gunicorn, a Celery worker and Celery beat (recalculates SLAs every 5 minutes), plus nginx serving the React build. The backend migrates on start and seeds demo data when the database is empty. Data lives in the `pgdata` volume, so it survives restarts.
+
+Reset the demo data at any time (all timestamps are relative to *now*, so check-in urgency is always live):
+
+```bash
+docker compose exec backend python manage.py seed_demo --reset
+```
+
+<details><summary>Building behind a TLS-inspecting proxy</summary>
+
+Both Dockerfiles accept an optional build secret `extra_ca`, a PEM CA bundle that pip and npm will trust. Create `compose.ca.yml`:
+
+```yaml
+services:
+  backend:  { build: { secrets: [extra_ca] } }
+  frontend: { build: { secrets: [extra_ca] } }
+secrets:
+  extra_ca: { file: /path/to/corporate-ca.pem }
+```
+then run `docker compose -f docker-compose.yml -f compose.ca.yml build`.
+</details>
+
+## Local development (without Docker)
+
+Requires Python 3.12+, Node 20+ and PostgreSQL. Redis is optional: without `REDIS_URL`, Celery tasks run inline.
+
+```bash
+# backend
+cd backend
+python -m venv .venv && . .venv/bin/activate
+pip install -r requirements.txt
+export DATABASE_URL=postgres://opsdesk:opsdesk@localhost:5432/opsdesk
+python manage.py migrate
+python manage.py seed_demo --reset
+python manage.py runserver 8000
+
+# frontend (second terminal)
+cd frontend
+npm install
+npm run dev                # http://localhost:5173 (proxies /api to :8000)
+```
+
+## Demo accounts
+
+All accounts use the password **`demo1234`**. The login page also has one-click demo buttons, which you can switch off with `DEMO_MODE=false`.
+
+| Role               | Email                          | Sees |
+|--------------------|--------------------------------|------|
+| Operations Agent   | priya.sharma@opsdesk.demo      | Own queue, ticket work, supplier conversations |
+| Operations Agent   | arjun.mehta@opsdesk.demo       | (transfer target in the demo) |
+| Escalation Manager | vikram.rao@opsdesk.demo        | Escalations, team, full insights |
+| Operations Lead    | rahul.kapoor@opsdesk.demo      | Everything, including settings (SLA policy, routing weights, AI threshold) |
+| Agency user        | ops@skylinetravels.demo        | Only Skyline's own tickets; never internal notes |
+| Agency user        | ops@horizonholidays.demo       | Only Horizon's tickets |
+
+## Five-minute demo script
+
+1. **Log in as Priya** (agent). The dashboard shows queue health, SLA risk and travel-critical tickets.
+2. **Scenario A, repeat refund.** Click **New ticket**:
+   - Title: "Refund still not received for TBOH-78291 – third follow-up". Description: remaining USD 240 refund, guest checks in tomorrow.
+   - Agency: Skyline Travels. TBOH: `TBOH-78291`. Supplier: Hotel Supplier Alpha. Check-in: about 18 h from now.
+   - Click **Suggest with AI**. It classifies the ticket as *Refund delay* and shows its confidence and reasoning. Then create the ticket.
+3. On the ticket page:
+   - **Related tickets** shows the two earlier TBOH-78291 tickets, linked automatically and never merged.
+   - **Routing** explains the assignee choice: region, availability, expertise, workload.
+   - **SLA** shows *At risk* because check-in is under 24 h away.
+4. **Scenario C, supplier conversation.** Start a conversation:
+   - Pick Alpha contacts as recipients and use the AI draft.
+   - The send stays locked until you tick the approval box.
+   - Delivery shows as *Simulated*.
+5. **Transfer** the ticket to Arjun. The conversation's recipients stay exactly the same, because recipients belong to the conversation, not to the ticket owner.
+6. **Scenario D, escalate** with a reason. OpsDesk recommends and assigns Vikram Rao (South Asia manager). The timeline records classification, assignment, conversation, transfer and escalation.
+7. **Scenario B, travel-critical.** Open OPS-10106 (Horizon, TBOH-81544, check-in in about 10 h). It sits at the top of the SLA Monitor's critical list.
+8. **Log in as Rahul** (lead) and open **Insights**.
+   - **Scenario E:** Hotel Supplier Alpha refund delays are concentrated in the last two weeks, plus the agencies with repeat complaints.
+   - **Agencies → any agency** shows the memory graph linking tickets, bookings, suppliers and conversations.
+9. *(Optional)* Log in as `ops@skylinetravels.demo`. The agency user sees only Skyline tickets, with internal notes hidden.
+
+The whole flow is automated in `frontend/e2e/demo-flow.mjs`.
+
+## Tests
+
+```bash
+cd backend && pytest                    # 22 tests: SLA, routing, RBAC, transitions, linking, conversations, AI fallback, E2E API workflow
+cd frontend && npm test                 # 9 vitest/RTL tests
+cd frontend && npm run typecheck
+# browser E2E of the demo (needs seeded backend + running frontend, and a Chrome/Chromium)
+cd frontend && BASE_URL=http://localhost:8080 CHROME_PATH=/usr/bin/google-chrome npm run e2e
+```
+
+Run `seed_demo --reset` before each E2E run, because the test creates tickets.
+
+## Configuration
+
+Set these in `.env`. Every value is optional.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `DJANGO_SECRET_KEY` | dev key | **Set in production** |
+| `DJANGO_DEBUG` | `false` | |
+| `DJANGO_ALLOWED_HOSTS` / `CORS_ALLOWED_ORIGINS` | `*` / localhost | |
+| `DATABASE_URL` | local Postgres | Compose sets this |
+| `REDIS_URL` | unset → Celery runs inline | Compose sets this |
+| `LLM_API_KEY` | empty → rule-based agents | Any OpenAI-compatible provider |
+| `LLM_BASE_URL`, `LLM_MODEL` | OpenAI, `gpt-4o-mini` | |
+| `LLM_TIMEOUT_SECONDS`, `LLM_MAX_RETRIES` | 20, 2 | |
+| `AI_CONFIDENCE_THRESHOLD` | 0.6 | Below this, AI suggestions are flagged for review |
+| `DEMO_MODE` | `true` | Enables demo-login buttons |
+
+The LLM key is read only on the server. The frontend never sees it.
+
+## Architecture
+
+```
+frontend/  React 19 + TypeScript + Vite + Tailwind v4, shadcn-style components (Radix),
+           TanStack Query, React Hook Form + Zod, Recharts
+backend/   Django 5 + DRF modular monolith (business logic in services.py, thin views)
+  accounts/       custom User (role, region, expertise, availability, workload), token auth, RBAC
+  directory/      agencies, suppliers + contacts, system settings, agency intelligence, seed_demo
+  tickets/        tickets, status machine, TBOH linking, notes, assignments, escalations
+                  sla.py (travel-aware SLA engine)  routing.py (explainable scoring)
+  conversations/  supplier/agency conversations, recipients, approval gate, MockSupplierGateway
+  agents/         classifier, context, routing, supplier-draft, insights agents + orchestrator,
+                  LLM client with JSON mode, retries and rule fallback; AIExecution log
+  analytics/      dashboard + insights metrics (cached, invalidated on activity)
+  audit/          append-only ActivityLog for every state change
+```
+
+Key rules the code enforces:
+
+- Tickets with the same TBOH are **linked, never merged**. Similar-intent and same-supplier tickets are suggested.
+- **Travel-aware SLA.** Urgency (NORMAL → CRITICAL) comes from check-in and last-cancellation-date proximity, combined with elapsed SLA. SLAs pause while a ticket is PENDING.
+- **Routing** never assigns to AWAY or OFFLINE agents, or to anyone at full workload. If no one qualifies, the ticket stays unassigned and the event is audited.
+- **External messages need an explicit human approval flag**, enforced server-side. Internal notes are never visible to agency users.
+- **AI suggestions never overwrite fields a human set.** Every AI run is recorded with its inputs, outputs, confidence and whether it used the fallback.
+- Agency users are scoped to their own agency. Records from other agencies return 404.
+
+API conventions: everything is under `/api/v1/` with token auth. Errors use the envelope `{"error": {"code", "message", "fields"}}`. Lists are paginated, and login and AI endpoints are rate-limited.
+
+## Known limitations
+
+- Supplier and agency email is simulated (`MockSupplierGateway`). Nothing is sent. Inbound replies can be logged manually.
+- There is no real TBO system integration. Booking data comes from ticket fields only.
+- Rule-based fallback agents cover the seeded intents well. Free-form edge cases are better with an LLM key.
