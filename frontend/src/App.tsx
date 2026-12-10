@@ -15,6 +15,7 @@ import InsightsPage from './pages/Insights'
 import TeamPage from './pages/Team'
 import AuditPage from './pages/Audit'
 import SettingsPage from './pages/Settings'
+import PortalPage from './pages/Portal'
 import { EmptyState } from './components/ui/misc'
 import type { ReactNode } from 'react'
 
@@ -41,6 +42,7 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/portal/:token" element={<PortalPage />} />
       <Route element={<Protected><AppShell /></Protected>}>
         <Route index element={<Navigate to="/dashboard" replace />} />
         <Route path="/dashboard" element={<DashboardPage />} />

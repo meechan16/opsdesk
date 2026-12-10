@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowDownLeft, Bot, Lock, MessagesSquare, Plus, Search, Send, ShieldCheck, Sparkles, Trash2, UserPlus, Users } from 'lucide-react'
+import { ArrowDownLeft, Bot, ExternalLink, Link2, Lock, MessagesSquare, Plus, Search, Send, ShieldCheck, Sparkles, Trash2, UserPlus, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import type { Conversation, Message, Paginated } from '@/lib/types'
@@ -94,6 +94,7 @@ function ConversationDetail({ id }: { id: string }) {
           {c.recipients.map((r) => (
             <span key={r.id} className="group inline-flex items-center gap-1.5 rounded-md border border-border bg-surface-2 px-2 py-1 text-[11.5px]">
               <span className="font-medium">{r.name || r.email}</span>{r.name && <span className="text-subtle">{r.email}</span>}
+              {r.portal_token && c.conversation_type !== 'INTERNAL' && <PortalLinkButton token={r.portal_token} name={r.name || r.email} />}
               <button aria-label={`Remove ${r.email}`} onClick={() => setRemoveId(r.id)} className="text-subtle opacity-60 hover:text-danger group-hover:opacity-100"><Trash2 className="size-3" /></button>
             </span>
           ))}
@@ -177,5 +178,23 @@ function InboundDialog({ id, open, onOpenChange }: { id: string; open: boolean; 
       footer={<><Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button><Button variant="primary" disabled={!content.trim()} loading={m.isPending} onClick={() => m.mutate()}>Log reply</Button></>}>
       <div className="space-y-3"><Input aria-label="From" placeholder="From (e.g. Meera Nair, Alpha refunds)" value={sender} onChange={(e) => setSender(e.target.value)} /><Textarea aria-label="Reply content" value={content} onChange={(e) => setContent(e.target.value)} /></div>
     </Dialog>
+  )
+}
+
+function PortalLinkButton({ token, name }: { token: string; name: string }) {
+  const url = `${window.location.origin}/portal/${token}`
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(url)
+      toast.success(`Portal link for ${name} copied`, { description: 'They can read the thread and reply without an account. Removing the recipient revokes the link.' })
+    } catch {
+      window.prompt('Copy the portal link', url)
+    }
+  }
+  return (
+    <span className="inline-flex items-center gap-0.5">
+      <button type="button" aria-label={`Copy portal link for ${name}`} title="Copy supplier portal link" onClick={copy} className="text-accent/80 hover:text-accent"><Link2 className="size-3" /></button>
+      <a href={url} target="_blank" rel="noreferrer noopener" aria-label={`Open portal as ${name}`} title="Open the portal as this recipient" className="text-accent/80 hover:text-accent"><ExternalLink className="size-3" /></a>
+    </span>
   )
 }
