@@ -168,7 +168,7 @@ def start(ticket, actor, data: dict) -> RefundCase:
 
 @transaction.atomic
 def act(case: RefundCase, actor, action: str, data: dict) -> RefundCase:
-    case = RefundCase.objects.select_for_update().select_related("ticket", "ticket__agency", "ticket__supplier").get(pk=case.pk)
+    case = RefundCase.objects.select_for_update(of=("self",)).select_related("ticket", "ticket__agency", "ticket__supplier").get(pk=case.pk)
     t = case.ticket
     now = timezone.now()
     if action == "check_policy":
