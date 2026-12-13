@@ -192,6 +192,15 @@ export interface RoutingCandidate {
   breakdown: Record<string, number>
   reasons: string[]
   exclusion: string | null
+  shift?: ShiftNow | null
+}
+
+export interface ShiftNow {
+  on_shift: boolean
+  minutes_left: number
+  ending_soon: boolean
+  local_time: string
+  window: string
 }
 
 export interface RoutingResult {
@@ -349,6 +358,10 @@ export interface TeamMember {
   active_tickets: number
   resolved_7d: number
   breached_open: number
+  timezone: string
+  shift_start: string | null
+  shift_end: string | null
+  shift_now: ShiftNow | null
 }
 
 export interface DistRow {

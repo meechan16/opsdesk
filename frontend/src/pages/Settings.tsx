@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Archive, Bot, CalendarDays, Lock, Mail, Route, Save, Timer, Webhook, Wand2 } from 'lucide-react'
+import { Archive, Bot, CalendarDays, Clock, Lock, Mail, Route, Save, Timer, Webhook, Wand2 } from 'lucide-react'
 import { MacrosCard, WebhooksCard } from '@/components/AdminCards'
 import { toast } from 'sonner'
 import { api } from '@/lib/api'
@@ -13,7 +13,7 @@ import { ErrorState, PageHeader, SkeletonRows } from '@/components/ui/misc'
 import { fmtDateTime, humanize } from '@/lib/utils'
 import { REGIONS } from '@/lib/constants'
 
-type Settings = { sla_policy: Record<string, { response: number; resolution: number }>; urgency_thresholds: Record<string, number>; routing_weights: Record<string, number>; automation: { auto_assign_on_create: boolean; ai_confidence_threshold: number; handoff_email_enabled: boolean; handoff_email: string }; retention: { archive_after_days: number }; regional_calendar: { enabled: boolean; holidays: Record<string, string[]> } }
+type Settings = { sla_policy: Record<string, { response: number; resolution: number }>; urgency_thresholds: Record<string, number>; routing_weights: Record<string, number>; routing_shifts: { enabled: boolean; ending_soon_minutes: number; after_hours_fallback: boolean }; automation: { auto_assign_on_create: boolean; ai_confidence_threshold: number; handoff_email_enabled: boolean; handoff_email: string }; retention: { archive_after_days: number }; regional_calendar: { enabled: boolean; holidays: Record<string, string[]> } }
 interface ArchivalStats { archive_after_days: number; eligible_now: number; archived: number; live: number; policy: string }
 interface Resp { settings: Settings; ai: { provider: string; model: string; configured: boolean }; gateway: { supplier_messaging: string; real: boolean }; email?: { backend: string; real: boolean; handoff_default: string } }
 interface Exec { id: string; agent_name: string; provider: string; model_name: string; status: string; confidence: number | null; execution_time_ms: number; created_at: string; error: string }
@@ -69,13 +69,23 @@ export default function SettingsPage() {
           </CardBody>
         </Card>
         <Card>
-          <CardHeader title="Routing weights" icon={<Route />} subtitle="score = region + country + availability + expertise + priority fit − workload penalty" action={<SaveBtn k="routing_weights" />} />
+          <CardHeader title="Routing weights" icon={<Route />} subtitle="score = region + country + availability + expertise + priority fit + shift − workload penalty" action={<SaveBtn k="routing_weights" />} />
           <CardBody className="grid grid-cols-3 gap-3">
             {Object.entries(s.routing_weights).map(([k, v]) => (
               <label key={k} className="space-y-1 text-[12px]"><span className="text-muted">{humanize(k)}</span><Input type="number" disabled={!lead} value={v} onChange={(e) => setS({ ...s, routing_weights: { ...s.routing_weights, [k]: num(e.target.value) } })} /></label>
             ))}
           </CardBody>
         </Card>
+        {s.routing_shifts && (
+        <Card>
+          <CardHeader title="Time-of-day routing" icon={<Clock />} subtitle="Shift windows are set per agent on the Team page, in the agent's own time zone" action={<SaveBtn k="routing_shifts" />} />
+          <CardBody className="space-y-3 text-[12.5px]">
+            <label className="flex items-center justify-between"><span className="text-muted">Only auto-assign agents who are on shift</span><input type="checkbox" className="accent-[#2D7FE0]" disabled={!lead} checked={s.routing_shifts.enabled} onChange={(e) => setS({ ...s, routing_shifts: { ...s.routing_shifts, enabled: e.target.checked } })} /></label>
+            <label className="flex items-center justify-between gap-3"><span className="text-muted">"Shift ends soon" window (minutes, 30% of shift weight)</span><Input className="w-24" type="number" min={0} max={240} disabled={!lead} value={s.routing_shifts.ending_soon_minutes} onChange={(e) => setS({ ...s, routing_shifts: { ...s.routing_shifts, ending_soon_minutes: num(e.target.value) } })} /></label>
+            <label className="flex items-center justify-between"><span className="text-muted">Nobody on shift → after-hours fallback to off-shift agents</span><input type="checkbox" className="accent-[#2D7FE0]" disabled={!lead} checked={s.routing_shifts.after_hours_fallback} onChange={(e) => setS({ ...s, routing_shifts: { ...s.routing_shifts, after_hours_fallback: e.target.checked } })} /></label>
+          </CardBody>
+        </Card>
+        )}
         <Card>
           <CardHeader title="AI & automation" icon={<Bot />} action={<SaveBtn k="automation" />} />
           <CardBody className="space-y-3 text-[12.5px]">

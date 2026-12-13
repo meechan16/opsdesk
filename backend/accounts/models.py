@@ -51,6 +51,11 @@ class User(AbstractBaseUser, PermissionsMixin):
     max_workload = models.PositiveIntegerField(default=12)
     seniority = models.PositiveSmallIntegerField(default=1, help_text="1=junior, 2=mid, 3=senior")
     title = models.CharField(max_length=80, blank=True)
+    # Working hours for time-of-day routing. Times are local to `timezone`; an overnight shift
+    # has shift_end < shift_start (e.g. 20:00-08:00). No window = always on shift.
+    timezone = models.CharField(max_length=40, default="UTC", help_text="IANA time zone, e.g. Asia/Kolkata")
+    shift_start = models.TimeField(null=True, blank=True)
+    shift_end = models.TimeField(null=True, blank=True)
     is_active = models.BooleanField(default=True)
     is_staff = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)

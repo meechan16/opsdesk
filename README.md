@@ -146,7 +146,7 @@ All accounts use the password **`demo1234`**. The login page also has one-click 
    - Click **Suggest with AI**. It classifies the ticket as *Refund delay* and shows its confidence and reasoning. Then create the ticket.
 3. On the ticket page:
    - **Related tickets** shows the two earlier TBOH-78291 tickets, linked automatically and never merged.
-   - **Routing** explains the assignee choice: region, availability, expertise, workload.
+   - **Routing** explains the assignee choice: region, availability, expertise, shift hours, workload.
    - **SLA** shows *At risk* because check-in is under 24 h away.
 4. **Scenario C, supplier conversation.** Start a conversation:
    - Pick Alpha contacts as recipients and use the AI draft.
@@ -177,16 +177,17 @@ The whole flow is automated in `frontend/e2e/demo-flow.mjs`.
 ## Tests
 
 ```bash
-cd backend && pytest                    # 57 tests: SLA, routing, RBAC, transitions, linking, conversations, AI fallback, smart search,
+cd backend && pytest                    # 64 tests: SLA, routing, RBAC, transitions, linking, conversations, AI fallback, smart search,
                                         # export, change feed, archival, webhooks, macros, CSAT, portal, E2E API workflow,
-                                        # AI email handoff, cancellation & refund workflow, RAG retrieval/citations
+                                        # AI email handoff, cancellation & refund workflow, RAG retrieval/citations,
+                                        # time-of-day (shift-window) routing
 cd frontend && npm test                 # 9 vitest/RTL tests
 cd frontend && npm run typecheck
 # browser E2E of the demo (needs seeded backend + running frontend, and a Chrome/Chromium)
 cd frontend && BASE_URL=http://localhost:8080 CHROME_PATH=/usr/bin/google-chrome npm run e2e
 ```
 
-Run `seed_demo --reset` before each E2E run, because the test creates tickets.
+Run `seed_demo --reset` before each E2E run, because the test creates tickets. The E2E expects Priya to win routing, so run the backend with `ROUTING_NOW=2026-12-14T06:30:00Z` (or during her 08:00–20:00 IST shift).
 
 ## Configuration
 
@@ -240,6 +241,7 @@ Key rules the code enforces:
 - Tickets with the same TBOH are **linked, never merged**. Similar-intent and same-supplier tickets are suggested.
 - **Travel-aware SLA.** Urgency (NORMAL → CRITICAL) comes from check-in and last-cancellation-date proximity, combined with elapsed SLA. SLAs pause while a ticket is PENDING.
 - **Routing** never assigns to AWAY or OFFLINE agents, or to anyone at full workload. If no one qualifies, the ticket stays unassigned and the event is audited.
+- **Time-of-day routing.** Each agent has a shift window in their own time zone (Team page; overnight shifts supported). Off-shift agents are not auto-assigned, the last hour of a shift scores lower, and if nobody is on shift an after-hours fallback picks from off-shift agents and says so in the reasons. Toggle and tune it in Settings → Time-of-day routing. The seed runs a follow-the-sun South Asia desk (Priya 08–20, Arjun 12–24, Kavya 20–08 IST). For a scripted demo at any hour, pin the routing clock with `ROUTING_NOW=2026-12-14T06:30:00Z` (12:00 IST).
 - **External messages need an explicit human approval flag**, enforced server-side. Internal notes are never visible to agency users.
 - **AI suggestions never overwrite fields a human set.** Every AI run is recorded with its inputs, outputs, confidence and whether it used the fallback.
 - Agency users are scoped to their own agency. Records from other agencies return 404.
@@ -277,5 +279,4 @@ Stated as the brief asks:
 - There is no real TBO system integration. Booking data comes from ticket fields only.
 - Rule-based fallback agents cover the seeded intents well. Free-form edge cases are better with an LLM key.
 - Realtime is polling, not websockets. The change feed and webhooks are the integration path.
-- No time-of-day shift windows in routing yet (availability, region, expertise, priority and workload are scored).
 - The Vercel preview has no persistent database: each serverless instance starts from the same pre-seeded SQLite file, so edits do not persist there. Use Docker Compose (Postgres) for the full experience, or set `DATABASE_URL`.
