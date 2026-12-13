@@ -6,6 +6,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "backend"))
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
+# Neon (Vercel Marketplace) sets DATABASE_URL to its PgBouncer pooler, which runs in
+# transaction mode: session advisory locks and server-side cursors (used by the bootstrap
+# lock and the streamed CSV export) are unsafe there, so use the direct connection.
+if os.environ.get("DATABASE_URL_UNPOOLED"):
+    os.environ["DATABASE_URL"] = os.environ["DATABASE_URL_UNPOOLED"]
+
 # No Postgres configured: copy the pre-seeded demo SQLite DB into /tmp so every instance
 # starts from identical data (same ids and login tokens). Writes stay per-instance.
 if not os.environ.get("DATABASE_URL"):

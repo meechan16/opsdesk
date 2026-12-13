@@ -35,7 +35,7 @@ Status against every deliverable in the brief. ✅ = built and demoable.
 | Insights view: top themes this week + sample tickets | ✅ | Insights → **Recurring themes** (This week / Period, expand for sample tickets) |
 | Optional: suggested link to product / bug | ✅ | Ticket → **Product / bug** field, suggested on technical and inventory-sync cases |
 | Stretch: AI assist over linked history | ✅ | Context brief and AI summary built from linked tickets, no manual stitching |
-| **P6 · MVP-6 Data**: persist (refresh never wipes) | ✅ | PostgreSQL via Docker Compose (the Vercel preview uses a per-instance demo DB, see Known limitations) |
+| **P6 · MVP-6 Data**: persist (refresh never wipes) | ✅ | PostgreSQL: Docker Compose locally, Neon Postgres on the live Vercel deployment |
 | Export / API not capped; how to scale | ✅ | **Export CSV** (streamed, no row cap), `GET /tickets/changes` feed, webhooks. See [docs/DATA_AND_SCALE.md](docs/DATA_AND_SCALE.md) |
 | Retention / archival stance | ✅ | CLOSED > 90 days archived daily, never deleted; **Archived** tab; Settings → Data retention |
 | **MVP-7 Roles & access**: requester, agent, escalation manager, lead; strict agency isolation | ✅ | Demo accounts below; other agencies' records return 404 |
@@ -279,4 +279,4 @@ How we used them: Claude wrote code against the brief and our PRD; every change 
 - There is no real TBO system integration. Booking data comes from ticket fields only.
 - Rule-based fallback agents cover the seeded intents well. Free-form edge cases are better with an LLM key.
 - Realtime is polling, not websockets. The change feed and webhooks are the integration path.
-- The Vercel preview has no persistent database: each serverless instance starts from the same pre-seeded SQLite file, so edits do not persist there. Use Docker Compose (Postgres) for the full experience, or set `DATABASE_URL`.
+- The live Vercel deployment uses Neon Postgres (free tier, connected through the Vercel Marketplace), so edits persist. The first request after a deploy migrates and, if the database is empty, seeds the demo data. Without `DATABASE_URL` the function falls back to a pre-seeded SQLite file per instance, where edits do not persist.
