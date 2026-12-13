@@ -267,11 +267,11 @@ Stated as the brief asks:
 
 ## AI tools used
 
-- **Claude (Anthropic), via Claude Code and claude.ai projects**: architecture, backend and frontend code, tests, seed data, documentation, the brief audit, and the demo-video scripts.
-- **Kokoro TTS (open-weight, Apache-2.0)**: voice-over for the demo video.
-- **In the product**: rule-based agents by default; any OpenAI-compatible model (default `gpt-4o-mini`) when `LLM_API_KEY` is set.
+- **Claude (Anthropic), via Claude Code and claude.ai projects**: architecture, backend and frontend code, tests, seed data, documentation, the brief audit, the pitch deck, and the demo-video scripts (recorded with Playwright, captions generated from the script).
+- **Kokoro TTS (open-weight, Apache-2.0)**: English and Hindi voice-over for the demo video.
+- **In the product**: rule-based agents by default; any OpenAI-compatible model (default `gpt-4o-mini`) when `LLM_API_KEY` is set. Smart search, RAG retrieval and routing need no model at all.
 
-*(Team: add any other assistants you used, and what for.)*
+How we used them: Claude wrote code against the brief and our PRD; every change was run through the backend tests, the frontend tests and the scripted browser E2E before merging, and the team reviewed and merged each pull request.
 
 ## Known limitations
 
