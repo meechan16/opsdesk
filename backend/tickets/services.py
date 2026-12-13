@@ -324,7 +324,7 @@ def escalate(ticket: Ticket, *, reason: str, details: str, actor: User, manager:
         raise BusinessRuleError("You are not allowed to escalate tickets.", code="forbidden", http_status=403)
     if reason not in Escalation.Reason.values:
         raise BusinessRuleError("A valid escalation reason is required.", code="reason_required")
-    ticket = Ticket.objects.select_for_update().select_related("agency").get(pk=ticket.pk)
+    ticket = Ticket.objects.select_for_update(of=("self",)).select_related("agency").get(pk=ticket.pk)
     if ticket.status == Status.ESCALATED or ticket.escalations.exclude(status=Escalation.State.RESOLVED).exists():
         raise BusinessRuleError("Ticket is already escalated.", code="already_escalated")
     validate_transition(ticket.status, Status.ESCALATED)
