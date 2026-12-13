@@ -133,6 +133,8 @@ CELERY_BEAT_SCHEDULE = {
 # still searchable with ?archived=true and included in exports with include_archived=true).
 ARCHIVE_AFTER_DAYS = int(os.environ.get("ARCHIVE_AFTER_DAYS", "90"))
 # Webhooks: block private/loopback targets unless explicitly allowed (SSRF guard).
+# Demo/E2E only: pin the clock used for shift-window routing (ISO 8601, e.g. 2026-12-14T06:30:00Z).
+ROUTING_NOW = os.environ.get("ROUTING_NOW", "")
 WEBHOOKS_ALLOW_PRIVATE = env_bool("WEBHOOKS_ALLOW_PRIVATE", False)
 WEBHOOK_TIMEOUT_SECONDS = float(os.environ.get("WEBHOOK_TIMEOUT_SECONDS", "4"))
 

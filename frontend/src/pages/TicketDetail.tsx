@@ -147,7 +147,7 @@ function AssignDialog({ t, open, onOpenChange }: { t: TicketDetail; open: boolea
   return (
     <Dialog open={open} onOpenChange={(v) => { onOpenChange(v); if (!v) { setAgent(''); setReason('') } }} className="w-[min(680px,96vw)]"
       title={t.assigned_agent ? 'Reassign / transfer ticket' : 'Assign ticket'}
-      description="The deterministic routing engine scores eligible agents on region, country, availability, expertise, priority fit and workload. Conversation recipients stay unchanged on transfer."
+      description="The deterministic routing engine scores eligible agents on region, country, availability, expertise, priority fit, shift hours and workload. Conversation recipients stay unchanged on transfer."
       footer={<><Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button><Button variant="primary" loading={mut.isPending} disabled={!rec.data?.recommended && !agent} onClick={() => mut.mutate(undefined)}>{agent ? 'Transfer to selected agent' : 'Assign recommended agent'}</Button></>}>
       {rec.isLoading && <SkeletonRows rows={4} className="p-0" />}
       {rec.data && (

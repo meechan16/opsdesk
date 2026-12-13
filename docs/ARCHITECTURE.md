@@ -52,7 +52,7 @@ deterministic fallback, so the app runs fully offline.
 | Journey | Path through the system |
 |---|---|
 | A. Context & linkage | `POST /tickets` → classifier (rules, or LLM if configured) → `sync_auto_links` links same-TBOH tickets → context agent builds the brief from linked history. |
-| B. Routing | routing engine scores region, country, availability, expertise, priority fit, workload → `AssignmentHistory` stores score and reasons → shown on the ticket. Unassign returns it to triage. |
+| B. Routing | routing engine scores region, country, availability, expertise, priority fit, shift window (agent's local time), workload → `AssignmentHistory` stores score and reasons → shown on the ticket. Unassign returns it to triage. |
 | C. Side conversation | recipients belong to `Conversation`, never to the ticket owner → transfer changes owner only. Suppliers can reply via their portal link. |
 | D. SLA & escalation | SLA engine uses priority + check-in + LCD (+ optional regional holiday) → AT_RISK/BREACHED → `Escalation` moves ownership to a manager queue. |
 | E. Insights & data | themes mined from tickets, conversations and notes → Insights (this week + samples), CSAT → uncapped export / change feed / webhooks. |

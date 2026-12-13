@@ -4,7 +4,7 @@ All timestamps are relative to *now* so SLA/urgency scenarios are always live.
 Deterministic (fixed RNG seed). Run: python manage.py seed_demo --reset
 """
 import random
-from datetime import timedelta
+from datetime import time as dtime, timedelta
 
 from django.core.management.base import BaseCommand
 from django.db import transaction
@@ -57,6 +57,22 @@ STAFF = [
     ("Elena Ward", "elena.ward", Role.ESCALATION_MANAGER, "Europe", ["United Kingdom"], [], "AVAILABLE", 20, 3, "Escalation Manager"),
     ("Rahul Kapoor", "rahul.kapoor", Role.LEAD, "Global", [], [], "AVAILABLE", 0, 3, "Operations Lead"),
 ]
+
+# Follow-the-sun desk for time-of-day routing: (IANA zone, shift start, shift end), local times.
+# South Asia covers the clock with three overlapping shifts; Kavya runs the overnight desk.
+SHIFTS = {
+    "priya.sharma": ("Asia/Kolkata", "08:00", "20:00"),
+    "arjun.mehta": ("Asia/Kolkata", "12:00", "00:00"),
+    "kavya.iyer": ("Asia/Kolkata", "20:00", "08:00"),
+    "omar.haddad": ("Asia/Dubai", "08:00", "18:00"),
+    "sara.almansoori": ("Asia/Dubai", "10:00", "20:00"),
+    "james.whitfield": ("Europe/London", "08:00", "18:00"),
+    "chloe.bennett": ("Europe/London", "09:00", "17:00"),
+    "weilin.tan": ("Asia/Singapore", "09:00", "21:00"),
+    "vikram.rao": ("Asia/Kolkata", "09:00", "21:00"),
+    "elena.ward": ("Europe/London", "08:00", "18:00"),
+    "rahul.kapoor": ("Asia/Kolkata", "", ""),
+}
 
 CITIES = {"South Asia": ["Goa", "Jaipur", "Mumbai", "Kochi"], "Middle East": ["Dubai", "Abu Dhabi", "Doha"],
           "Europe": ["London", "Edinburgh", "Paris", "Barcelona"], "Southeast Asia": ["Bali", "Phuket", "Kuala Lumpur", "Singapore"]}
@@ -193,6 +209,11 @@ class Command(BaseCommand):
         for name, handle, role, region, countries, expertise, avail, mx, sen, title in STAFF:
             u = User.objects.create_user(f"{handle}@opsdesk.demo", PASSWORD, name=name, role=role, region=region, countries=countries,
                                          expertise=expertise, availability=avail, max_workload=mx, seniority=sen, title=title)
+            tz, start, end = SHIFTS.get(handle, ("UTC", "", ""))
+            u.timezone = tz
+            u.shift_start = dtime.fromisoformat(start) if start else None
+            u.shift_end = dtime.fromisoformat(end) if end else None
+            u.save(update_fields=["timezone", "shift_start", "shift_end"])
             self.staff[handle] = u
         for a in self.agencies.values():
             User.objects.create_user(a.email, PASSWORD, name=f"{a.name} Ops", role=Role.AGENCY, agency=a, region=a.region, title="Agency operations")

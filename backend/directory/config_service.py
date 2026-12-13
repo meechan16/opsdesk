@@ -31,6 +31,17 @@ DEFAULTS: dict[str, dict] = {
         "expertise": 25,
         "priority_fit": 15,
         "workload_penalty": 30,
+        "shift": 10,
+    },
+    "routing_shifts": {
+        # Time-of-day routing: agents outside their shift window are not auto-assigned.
+        "enabled": True,
+        # Inside the last N minutes of a shift the agent gets only 30% of the shift weight,
+        # so new work lands on someone who will still be there to finish it.
+        "ending_soon_minutes": 60,
+        # If nobody eligible is on shift, fall back to off-shift agents instead of leaving
+        # the ticket unassigned (an "after-hours" assignment, flagged in the reasons).
+        "after_hours_fallback": True,
     },
     "retention": {
         # CLOSED tickets older than this are archived (never deleted; still searchable/exportable).
